@@ -1,0 +1,3382 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>html{-webkit-text-size-adjust:100%}body{margin:0}img{max-width:100%}[hidden]{display:none!important}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
+<title>スマート経費伝票メーカー</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* Layout: 紙の帳票をそのまま扱う業務ツール。あえてライトテーマ一本（印刷物と同じ見え方）に固定。 */
+  :root {
+    color-scheme: light;
+    --bg: #f8fafc;
+    --ink: #0f172a;
+    --rule: #334155;
+    --accent: #4f46e5;
+    --font-ui: 'Inter', 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic', sans-serif;
+    --font-paper: 'Noto Sans JP', 'Yu Gothic', 'MS PGothic', sans-serif;
+  }
+  body {
+    font-family: var(--font-ui);
+    background-color: var(--bg);
+    color: var(--ink);
+    font-size: 14px;
+  }
+  .app-header { top: env(safe-area-inset-top, 0px); }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 40; background: #fff; }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .paper-sheet {
+    background: #ffffff;
+    box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -2px rgba(15, 23, 42, 0.06);
+    font-family: var(--font-paper);
+    font-variant-numeric: tabular-nums;
+  }
+  .form-table { border-collapse: collapse; width: 100%; }
+  .form-table th, .form-table td {
+    border: 1px solid var(--rule);
+    padding: 6px 8px;
+    font-size: 13px;
+    vertical-align: middle;
+  }
+  .form-table th { background-color: #f1f5f9; font-weight: 600; color: #1e293b; }
+  .stamp-box { border: 1px solid var(--rule); width: 58px; height: 54px; text-align: center; vertical-align: middle; }
+  .stamp-header {
+    border: 1px solid var(--rule); background-color: #f1f5f9; font-size: 11px; font-weight: 600;
+    padding: 2px 0; text-align: center; width: 58px;
+  }
+  .cell-input {
+    width: 100%; background: transparent; border: 1px dashed transparent; border-radius: 4px;
+    padding: 2px 4px; transition: all 0.15s ease; color: var(--ink);
+  }
+  .cell-input:hover { background-color: #f8fafc; border-color: #cbd5e1; }
+  .cell-input:focus { outline: none; background-color: #eff6ff; border-color: #3b82f6; }
+  .fld {
+    width: 100%; padding: 0.45rem 0.65rem; border-radius: 0.6rem; border: 1px solid #cbd5e1;
+    background: #fff; font-size: 13px; color: var(--ink);
+  }
+  .fld:focus { outline: 2px solid #c7d2fe; border-color: var(--accent); }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, label:focus-within {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  @keyframes fadeSlideUp { from { opacity: 0.4; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .animate-fade-up { animation: fadeSlideUp 0.22s ease-out both; }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-fade-up, .animate-pulse, .animate-ping { animation: none !important; }
+    * { transition: none !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+<div class="min-h-screen flex flex-col">
+  <!-- Top Navigation Header -->
+  <header class="app-header bg-white border-b border-slate-200 sticky z-30">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <button onclick="handleLogoClick()" class="flex items-center gap-2.5 text-left group">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm group-hover:bg-indigo-700 transition">
+          <i data-lucide="receipt-japanese-yen" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">スマート経費伝票メーカー</h1>
+          <p class="text-[11px] text-slate-500 hidden sm:block">レシート撮影から経理提出用Excelを自動作成</p>
+        </div>
+      </button>
+
+      <!-- Saved User Profile Pill -->
+      <button onclick="openProfileModal()" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-xs sm:text-sm text-slate-700 transition">
+        <i data-lucide="user-check" class="w-4 h-4 text-indigo-600"></i>
+        <span id="headerProfileText" class="font-medium truncate max-w-[150px] sm:max-w-[220px]">所属・氏名を設定</span>
+        <i data-lucide="settings-2" class="w-3.5 h-3.5 text-slate-400"></i>
+      </button>
+    </div>
+
+    <!-- Step Progress Bar (shown when inside workflow) -->
+    <div id="stepProgressBar" class="hidden bg-slate-50 border-t border-slate-200">
+      <div class="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between text-xs sm:text-sm">
+        <div class="flex items-center gap-1 sm:gap-3 w-full">
+          <button onclick="goToStep('home')" class="text-slate-500 hover:text-slate-800 flex items-center gap-1 shrink-0">
+            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">帳票選択</span>
+          </button>
+          <span class="text-slate-300">|</span>
+          <span id="selectedFormBadge" class="px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-semibold text-xs shrink-0"></span>
+
+          <div class="flex items-center gap-1.5 sm:gap-3 ml-auto">
+            <div id="stepDot1" class="flex items-center gap-1 font-medium">
+              <span class="w-5 h-5 rounded-full flex items-center justify-center text-xs">1</span>
+              <span class="hidden md:inline">レシート読取</span>
+            </div>
+            <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-300"></i>
+            <div id="stepDot2" class="flex items-center gap-1 font-medium">
+              <span class="w-5 h-5 rounded-full flex items-center justify-center text-xs">2</span>
+              <span class="hidden md:inline">一問一答</span>
+            </div>
+            <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-300"></i>
+            <div id="stepDot3" class="flex items-center gap-1 font-medium">
+              <span class="w-5 h-5 rounded-full flex items-center justify-center text-xs">3</span>
+              <span class="hidden md:inline">確認・Excel出力</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+    <!-- ==================== VIEW 0: FIRST VIEW (FORM SELECTOR) ==================== -->
+    <section id="viewHome" class="animate-fade-up">
+      <div class="text-center max-w-2xl mx-auto mb-8">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold mb-3">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          AIレシート読取 ＋ 経理指定フォーマット
+        </span>
+        <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">作成する帳票を選んでください</h2>
+        <p class="text-sm sm:text-base text-slate-600 mt-2">
+          複数のレシートを連続で撮影・読み取りし、足りない情報だけを一問一答で質問します。<br class="hidden sm:inline" />
+          完成後は元のレイアウト・計算式を保ったExcel（.xlsx）でダウンロードできます。
+        </p>
+      </div>
+
+      <!-- Resume draft -->
+      <div id="resumeCard" class="hidden mb-6 bg-white border-2 border-indigo-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-start gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <i data-lucide="history" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <p class="text-sm font-bold text-slate-900">作成途中の伝票があります</p>
+            <p id="resumeCardText" class="text-xs text-slate-500 mt-0.5"></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="discardDraft()" class="px-3 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100">破棄する</button>
+          <button onclick="resumeDraft()" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">続きから再開</button>
+        </div>
+      </div>
+
+      <!-- 3 Form Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <!-- Card 1: 出張経費明細書 -->
+        <button onclick="selectFormType('business_trip')" class="group bg-white rounded-2xl p-6 border-2 border-slate-200 hover:border-indigo-600 shadow-sm hover:shadow-md transition-all text-left flex flex-col justify-between">
+          <div>
+            <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-4 group-hover:bg-indigo-600 group-hover:text-white transition">
+              <i data-lucide="plane" class="w-6 h-6"></i>
+            </div>
+            <div class="flex items-center gap-2 mb-1.5">
+              <span class="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">様式 1</span>
+            </div>
+            <h3 class="text-lg font-bold text-slate-900 group-hover:text-indigo-600 transition">出張経費明細書</h3>
+            <p class="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
+              遠方への出張に伴う新幹線・飛行機・ホテル宿泊費・日当・その他経費および仮払金の差引精算を行います。
+            </p>
+          </div>
+          <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-indigo-600">
+            <span>この帳票を作成する</span>
+            <i data-lucide="arrow-right" class="w-4 h-4 group-hover:translate-x-1 transition-transform"></i>
+          </div>
+        </button>
+
+        <!-- Card 2: 交通費出金伝票 -->
+        <button onclick="selectFormType('transport')" class="group bg-white rounded-2xl p-6 border-2 border-slate-200 hover:border-emerald-600 shadow-sm hover:shadow-md transition-all text-left flex flex-col justify-between">
+          <div>
+            <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4 group-hover:bg-emerald-600 group-hover:text-white transition">
+              <i data-lucide="train-front" class="w-6 h-6"></i>
+            </div>
+            <div class="flex items-center gap-2 mb-1.5">
+              <span class="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">様式 2</span>
+            </div>
+            <h3 class="text-lg font-bold text-slate-900 group-hover:text-emerald-600 transition">交通費出金伝票</h3>
+            <p class="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
+              日常の外出・客先訪問で利用した電車・バス・タクシーなどの交通費を明細化します（領収書なしの区間追加も可能）。
+            </p>
+          </div>
+          <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-emerald-600">
+            <span>この帳票を作成する</span>
+            <i data-lucide="arrow-right" class="w-4 h-4 group-hover:translate-x-1 transition-transform"></i>
+          </div>
+        </button>
+
+        <!-- Card 3: 交際費申請・報告書 -->
+        <button onclick="selectFormType('entertainment')" class="group bg-white rounded-2xl p-6 border-2 border-slate-200 hover:border-amber-600 shadow-sm hover:shadow-md transition-all text-left flex flex-col justify-between">
+          <div>
+            <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mb-4 group-hover:bg-amber-600 group-hover:text-white transition">
+              <i data-lucide="utensils" class="w-6 h-6"></i>
+            </div>
+            <div class="flex items-center gap-2 mb-1.5">
+              <span class="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">様式 3</span>
+            </div>
+            <h3 class="text-lg font-bold text-slate-900 group-hover:text-amber-600 transition">交際費申請・報告書</h3>
+            <p class="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
+              取引先との接待飲食・手土産・中元歳暮・慶弔などの事前申請および領収書に基づく実績報告を作成します。
+            </p>
+          </div>
+          <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-amber-600">
+            <span>この帳票を作成する</span>
+            <i data-lucide="arrow-right" class="w-4 h-4 group-hover:translate-x-1 transition-transform"></i>
+          </div>
+        </button>
+      </div>
+
+      <!-- Quick Info Banner -->
+      <div class="mt-8 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div class="flex items-start gap-3">
+          <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">
+            <i data-lucide="printer" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h4 class="text-sm font-bold text-slate-800">経理提出用のA4印刷設定・Excel計算式を自動保持</h4>
+            <p class="text-xs text-slate-500 mt-0.5">ダウンロードされる <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">.xlsx</code> ファイルには承認印枠（承認・確認・担当）やSUM関数・差引精算式がそのまま入ります。</p>
+          </div>
+        </div>
+        <button onclick="openProfileModal()" class="shrink-0 text-xs font-semibold text-indigo-600 hover:text-indigo-700 underline underline-offset-2">
+          所属・氏名を事前登録する
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 1: RECEIPT CAPTURE & OCR ==================== -->
+    <section id="viewCapture" class="hidden animate-fade-up max-w-3xl mx-auto">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-7 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">レシート・領収書を撮影または選択</h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">連続で何枚でも追加できます。AIが日付・金額・利用機関・店舗名・登録番号を読み取ります。</p>
+            <div class="mt-2"><span data-engine-status></span></div>
+          </div>
+          <button onclick="addSampleReceipts()" class="self-start sm:self-auto text-xs font-medium text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+            <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+            サンプル読取データで試す
+          </button>
+        </div>
+
+        <!-- Hidden File Inputs -->
+        <input id="cameraFileInput" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleFilesSelected(event)" />
+        <input id="multiFileInput" type="file" accept="image/*" multiple class="hidden" onchange="handleFilesSelected(event)" />
+
+        <!-- Primary Action Buttons -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-6">
+          <button onclick="triggerCameraCapture()" class="flex items-center justify-center gap-3 py-4 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-sm transition active:scale-[0.99]">
+            <i data-lucide="camera" class="w-5 h-5"></i>
+            <span>カメラを起動して撮影</span>
+          </button>
+
+          <button onclick="document.getElementById('multiFileInput').click()" class="flex items-center justify-center gap-3 py-4 px-5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border-2 border-slate-200 hover:border-slate-300 font-semibold transition active:scale-[0.99]">
+            <i data-lucide="images" class="w-5 h-5 text-indigo-600"></i>
+            <span>写真・画像をまとめて選択</span>
+          </button>
+        </div>
+
+        <div id="engineNoneHint" class="hidden mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 leading-relaxed">
+          この画面ではAIによる自動読取が使えません。レシートを追加して「編集」から金額などを入力するか、
+          <button onclick="openProfileModal()" class="underline underline-offset-2 font-semibold">設定</button>で自分の Gemini APIキーを登録してください（Claude.ai 上で開くとキーなしで読み取れます）。
+        </div>
+
+        <!-- Scanned Receipts List -->
+        <div id="receiptListEmpty" class="border-2 border-dashed border-slate-200 rounded-xl p-8 text-center bg-slate-50/60" ondragover="event.preventDefault(); this.classList.add('border-indigo-400')" ondragleave="this.classList.remove('border-indigo-400')" ondrop="event.preventDefault(); this.classList.remove('border-indigo-400'); addReceiptFiles(Array.from(event.dataTransfer.files || []))">
+          <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+            <i data-lucide="scan-line" class="w-6 h-6"></i>
+          </div>
+          <p class="text-sm font-medium text-slate-700">まだレシートが追加されていません</p>
+          <p class="text-xs text-slate-500 mt-1">上のボタンから撮影・選択するか、ここに画像をドラッグ＆ドロップしてください。</p>
+        </div>
+
+        <div id="receiptListContainer" class="hidden space-y-3 mb-6" ondragover="event.preventDefault()" ondrop="event.preventDefault(); addReceiptFiles(Array.from(event.dataTransfer.files || []))">
+          <div class="flex items-center justify-between text-xs text-slate-500 px-1">
+            <span id="receiptCountLabel" class="font-semibold text-slate-700">読み取り済みレシート (0枚)</span>
+            <span id="receiptTotalLabel" class="font-bold text-indigo-700 text-sm tabular">合計: ¥0</span>
+          </div>
+          <div id="receiptCards" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Navigation Footer -->
+        <div class="mt-6 pt-5 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <button onclick="proceedToQA(true)" class="w-full sm:w-auto text-xs sm:text-sm text-slate-600 hover:text-slate-900 py-2.5 px-4 rounded-xl hover:bg-slate-100 transition font-medium">
+            レシートなしで手入力から始める（事前申請など）
+          </button>
+
+          <button id="btnProceedQA" onclick="proceedToQA(false)" disabled class="w-full sm:w-auto flex items-center justify-center gap-2 py-3 px-6 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold shadow-sm transition">
+            <span>次へ：一問一答で不足項目を入力</span>
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: ONE-BY-ONE Q&A WIZARD ==================== -->
+    <section id="viewQA" class="hidden animate-fade-up max-w-2xl mx-auto">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-8 shadow-sm">
+        <!-- Progress Header -->
+        <div class="mb-6">
+          <div class="flex items-center justify-between text-xs font-semibold text-slate-500 mb-2">
+            <span class="flex items-center gap-1.5 text-indigo-600">
+              <i data-lucide="message-circle-question" class="w-4 h-4"></i>
+              <span id="qaStepCounter">質問 1 / 5</span>
+            </span>
+            <button onclick="finishQAAndGoPreview()" class="text-slate-500 hover:text-indigo-600 underline underline-offset-2">
+              質問をスキップして確認画面へ
+            </button>
+          </div>
+          <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div id="qaProgressFill" class="h-full bg-indigo-600 rounded-full transition-all duration-300" style="width: 20%"></div>
+          </div>
+        </div>
+
+        <!-- Question Body -->
+        <div id="qaCardContent" class="min-h-[210px] flex flex-col justify-between">
+          <!-- Dynamically populated by renderCurrentQuestion() -->
+        </div>
+
+        <!-- Q&A Footer Controls -->
+        <div class="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between gap-3">
+          <button id="btnQAPrev" onclick="prevQuestion()" class="flex items-center gap-1.5 py-2.5 px-4 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            <span>戻る</span>
+          </button>
+
+          <div class="flex items-center gap-2">
+            <button onclick="skipCurrentQuestion()" class="py-2.5 px-4 rounded-xl text-xs sm:text-sm font-medium text-slate-500 hover:bg-slate-100 transition">
+              あとで入力
+            </button>
+            <button id="btnQANext" onclick="submitCurrentQuestion()" class="flex items-center gap-1.5 py-2.5 px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
+              <span id="btnQANextLabel">次へ</span>
+              <i data-lucide="check" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: PREVIEW & INLINE EDIT + EXCEL EXPORT ==================== -->
+    <section id="viewPreview" class="hidden animate-fade-up">
+      <!-- Top Action Bar -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 mb-6 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+        <div class="flex items-start sm:items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">最終確認・自由編集プレビュー</h2>
+            <p class="text-xs text-slate-500">帳票内の文字や金額はすべて直接クリック・タップして修正できます。修正内容はそのままExcelに反映されます。</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button onclick="goToStep('capture')" class="py-2.5 px-3.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs sm:text-sm font-medium text-slate-700 flex items-center gap-1.5 transition">
+            <i data-lucide="camera" class="w-4 h-4 text-slate-500"></i>
+            <span>レシート追加</span>
+          </button>
+          <button onclick="rebuildAndGoQA()" class="py-2.5 px-3.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs sm:text-sm font-medium text-slate-700 flex items-center gap-1.5 transition">
+            <i data-lucide="message-square-more" class="w-4 h-4 text-slate-500"></i>
+            <span>一問一答へ戻る</span>
+          </button>
+          <button id="btnDownloadExcel" onclick="downloadExcelWorkbook()" class="flex-1 sm:flex-initial py-2.5 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm flex items-center justify-center gap-2 transition active:scale-[0.99]">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>Excel（.xlsx）をダウンロード</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Scrollable Paper Preview Container -->
+      <div class="overflow-x-auto pb-8">
+        <div id="paperPreviewContainer" class="paper-sheet min-w-[760px] max-w-[920px] mx-auto rounded-lg p-7 sm:p-10 border border-slate-200">
+          <!-- Dynamically rendered faithful paper form -->
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== WEBRTC LIVE CAMERA MODAL (FOR PC / DIRECT CAMERA) ==================== -->
+  <div id="cameraModal" class="fixed inset-0 z-50 hidden bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-xl">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+          <i data-lucide="camera" class="w-4 h-4 text-indigo-600"></i>
+          レシートを枠内に収めて撮影
+        </h3>
+        <button onclick="closeCameraModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="bg-black relative aspect-[3/4] max-h-[65vh] w-full flex items-center justify-center overflow-hidden">
+        <video id="cameraVideo" autoplay playsinline class="w-full h-full object-cover"></video>
+        <div class="absolute inset-6 border-2 border-white/50 rounded-xl pointer-events-none"></div>
+      </div>
+      <div class="p-4 bg-slate-50 flex items-center justify-between gap-3">
+        <button onclick="closeCameraModal(); document.getElementById('multiFileInput').click();" class="text-xs text-slate-600 hover:text-slate-900 underline">
+          ファイル選択に切替
+        </button>
+        <button onclick="capturePhotoFromVideo()" class="py-2.5 px-6 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm flex items-center gap-2 shadow">
+          <i data-lucide="aperture" class="w-4 h-4"></i>
+          シャッターを切る
+        </button>
+        <button onclick="closeCameraModal()" class="text-xs text-slate-600 hover:text-slate-900 px-2 py-1">
+          閉じる
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== USER PROFILE SETTINGS MODAL ==================== -->
+  <div id="profileModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl animate-fade-up">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="user-cog" class="w-5 h-5 text-indigo-600"></i>
+          設定
+        </h3>
+        <button onclick="closeProfileModal()" class="p-1 text-slate-400 hover:text-slate-700 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-500 mb-4">所属・氏名は一度保存すると次回以降の伝票に自動で入り、一問一答でも聞かれなくなります。</p>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">所属（部署名）</label>
+          <input id="modalInputDept" type="text" placeholder="例：営業本部 第一営業部" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">氏名</label>
+          <input id="modalInputName" type="text" placeholder="例：山田 太郎" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-sm" />
+        </div>
+        <details class="rounded-xl border border-slate-200 p-3">
+          <summary class="text-xs font-semibold text-slate-700 cursor-pointer flex items-center justify-between gap-2">
+            <span>AIレシート読取</span><span data-engine-status></span>
+          </summary>
+          <p class="text-[11px] text-slate-500 mt-2 leading-relaxed">Claude.ai 上で開いている場合は Claude が読み取るため設定不要です。それ以外の場所で使うときだけ、自分の Gemini APIキーを入力してください。キーはこのブラウザ内にのみ保存されます。</p>
+          <label class="block text-[11px] font-semibold text-slate-600 mt-3 mb-1" for="modalInputGeminiKey">Gemini APIキー</label>
+          <input id="modalInputGeminiKey" type="password" autocomplete="off" placeholder="AIza…" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          <label class="block text-[11px] font-semibold text-slate-600 mt-2 mb-1" for="modalInputGeminiModel">モデル名</label>
+          <input id="modalInputGeminiModel" type="text" placeholder="gemini-2.5-flash" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+        </details>
+      </div>
+      <div class="mt-6 flex items-center justify-end gap-2.5">
+        <button onclick="closeProfileModal()" class="px-4 py-2 rounded-xl text-sm text-slate-600 hover:bg-slate-100">キャンセル</button>
+        <button onclick="saveProfileFromModal()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toastContainer" class="fixed z-50 space-y-2 pointer-events-none" style="right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); left: calc(16px + env(safe-area-inset-left, 0px)); display:flex; flex-direction:column; align-items:flex-end;" aria-live="polite"></div>
+  <script>
+    // ============================================================================
+    // 1. GLOBAL STATE & INITIALIZATION
+    // ============================================================================
+    const FORM_LABELS = {
+      business_trip: '出張経費明細書',
+      transport: '交通費出金伝票',
+      entertainment: '交際費申請・報告書'
+    };
+    const EXPENSE_TYPES = ['交通費', '宿泊費', 'その他経費', '飲食（接待）', '贈答（中元・歳暮・手土産）', '慶弔', 'ゴルフ・その他'];
+    const ENT_CATEGORIES = ['飲食（接待）', '贈答（中元・歳暮・手土産）', '慶弔', 'ゴルフ・その他'];
+
+    const STORAGE_KEY_PROFILE = 'expense_app_user_profile_v1';
+    const STORAGE_KEY_AI = 'expense_app_ai_settings_v1';
+    const STORAGE_KEY_DRAFT = 'expense_app_draft_v2';
+    const OCR_CONCURRENCY = 2;
+
+    let userProfile = { department: '', name: '' };
+    let aiSettings = { geminiKey: '', geminiModel: 'gemini-2.5-flash' };
+
+    let currentStep = 'home'; // 'home' | 'capture' | 'qa' | 'preview'
+    let selectedFormType = 'business_trip';
+    // { id, thumbUrl, fullUrl(memory only), status: 'queued'|'loading'|'done'|'error', data, rev, errorMsg, engine }
+    let scannedReceipts = [];
+    let editingReceiptId = null;
+    let cameraStream = null;
+
+    let formState = createInitialFormState();
+    let qaQuestions = [];
+    let qaIndex = 0;
+
+    function getTodayISO() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function createInitialFormState() {
+      const today = getTodayISO();
+      return {
+        common: { applyDate: today, department: userProfile.department || '', name: userProfile.name || '' },
+        business_trip: {
+          startDate: today, endDate: today, nights: 0, days: 1,
+          destination: '', purpose: '',
+          transportRows: [], // { srcId?, srcRev?, date, provider, route, transportFee, lodgingFee, remarks }
+          perDiemUnit: 0, perDiemDays: 0,
+          otherRows: [],     // { srcId?, srcRev?, item, unitPrice, qty, amount, remarks }
+          advancePayment: 0,
+          _sig: ''
+        },
+        transport: {
+          rows: [] // { srcId?, srcRev?, date, visit, provider, departure, arrival, tripType, amount, remarks }
+        },
+        entertainment: {
+          eventDate: today, category: '飲食（接待）', categoryOther: '',
+          counterpartyCompany: '', counterpartyPersons: '', counterpartyCount: 1,
+          ourPersons: userProfile.name || '', ourCount: 1,
+          purpose: '', storeName: '', invoiceStatus: '',
+          plannedAmount: 0, actualAmount: 0, remarks: '',
+          _sig: ''
+        }
+      };
+    }
+
+    // ---- Runtime capabilities (Claude viewer). Absent outside claude.ai → null ----
+    const capCache = {};
+    function getCap(name) {
+      if (!capCache[name]) {
+        capCache[name] = (window.claude && typeof window.claude.use === 'function')
+          ? Promise.resolve(window.claude.use(name)).catch(() => null)
+          : Promise.resolve(null);
+      }
+      return capCache[name];
+    }
+
+    // OCR engine: 'checking' | 'claude' | 'gemini' | 'none'
+    let ocrEngine = 'checking';
+    let claudeSample = null;
+    const engineReady = (async () => {
+      const s = await getCap('sample');
+      if (s) {
+        const lim = await s.limits().catch(() => null);
+        if (lim && lim.images) claudeSample = s;
+      }
+      resolveEngine();
+    })();
+
+    function resolveEngine() {
+      ocrEngine = claudeSample ? 'claude' : (aiSettings.geminiKey ? 'gemini' : 'none');
+      renderEngineStatus();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadUserProfile();
+      loadAiSettings();
+      renderEngineStatus();
+      renderResumeCard();
+      renderIcons();
+      // 帳票プレビューや入力の変更を自動保存（ブラウザ内のみ）
+      document.addEventListener('change', scheduleDraftSave, true);
+      document.addEventListener('click', scheduleDraftSave, true);
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { closeProfileModal(); closeCameraModal(); }
+      });
+    });
+
+    // ============================================================================
+    // 2. PROFILE & AI SETTINGS PERSISTENCE
+    // ============================================================================
+    function storageGet(key) {
+      try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+    }
+    function storageSet(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; }
+    }
+    function storageRemove(key) {
+      try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
+    }
+
+    function loadUserProfile() {
+      const parsed = storageGet(STORAGE_KEY_PROFILE);
+      if (parsed) {
+        userProfile.department = parsed.department || '';
+        userProfile.name = parsed.name || '';
+        formState.common.department = userProfile.department;
+        formState.common.name = userProfile.name;
+        if (!formState.entertainment.ourPersons) formState.entertainment.ourPersons = userProfile.name;
+      }
+      updateProfileHeaderUI();
+    }
+
+    function loadAiSettings() {
+      const parsed = storageGet(STORAGE_KEY_AI);
+      if (parsed) {
+        aiSettings.geminiKey = parsed.geminiKey || '';
+        aiSettings.geminiModel = parsed.geminiModel || aiSettings.geminiModel;
+      }
+      if (ocrEngine !== 'checking') resolveEngine();
+    }
+
+    function saveUserProfile(dept, name) {
+      userProfile.department = (dept || '').trim();
+      userProfile.name = (name || '').trim();
+      formState.common.department = userProfile.department;
+      formState.common.name = userProfile.name;
+      if (!formState.entertainment.ourPersons && userProfile.name) {
+        formState.entertainment.ourPersons = userProfile.name;
+      }
+      storageSet(STORAGE_KEY_PROFILE, userProfile);
+      updateProfileHeaderUI();
+    }
+
+    function updateProfileHeaderUI() {
+      const el = document.getElementById('headerProfileText');
+      if (!el) return;
+      el.textContent = (userProfile.department || userProfile.name)
+        ? `${userProfile.department ? userProfile.department + ' / ' : ''}${userProfile.name || '氏名未設定'}`
+        : '所属・氏名を設定';
+    }
+
+    function openProfileModal() {
+      document.getElementById('modalInputDept').value = userProfile.department;
+      document.getElementById('modalInputName').value = userProfile.name;
+      document.getElementById('modalInputGeminiKey').value = aiSettings.geminiKey;
+      document.getElementById('modalInputGeminiModel').value = aiSettings.geminiModel;
+      document.getElementById('profileModal').classList.remove('hidden');
+      renderEngineStatus();
+      setTimeout(() => document.getElementById('modalInputDept').focus(), 30);
+    }
+
+    function closeProfileModal() {
+      document.getElementById('profileModal').classList.add('hidden');
+    }
+
+    function saveProfileFromModal() {
+      saveUserProfile(document.getElementById('modalInputDept').value, document.getElementById('modalInputName').value);
+      aiSettings.geminiKey = document.getElementById('modalInputGeminiKey').value.trim();
+      aiSettings.geminiModel = document.getElementById('modalInputGeminiModel').value.trim() || 'gemini-2.5-flash';
+      storageSet(STORAGE_KEY_AI, aiSettings);
+      if (ocrEngine !== 'checking') resolveEngine();
+      closeProfileModal();
+      if (currentStep === 'preview') renderPaperPreview();
+      showToast('設定を保存しました。次回から自動入力されます。', 'success');
+    }
+
+    function renderEngineStatus() {
+      const labels = {
+        checking: { text: 'AI読取：確認中…', cls: 'bg-slate-100 text-slate-600' },
+        claude: { text: 'AI読取：Claude（APIキー不要）', cls: 'bg-indigo-50 text-indigo-700' },
+        gemini: { text: 'AI読取：Gemini（自分のAPIキー）', cls: 'bg-sky-50 text-sky-700' },
+        none: { text: 'AI読取：未接続（手入力モード）', cls: 'bg-amber-50 text-amber-800' }
+      };
+      const l = labels[ocrEngine];
+      document.querySelectorAll('[data-engine-status]').forEach(el => {
+        el.textContent = l.text;
+        el.className = `inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${l.cls}`;
+      });
+      const hint = document.getElementById('engineNoneHint');
+      if (hint) hint.classList.toggle('hidden', ocrEngine !== 'none');
+    }
+
+    // ============================================================================
+    // 3. DRAFT AUTOSAVE（作業中の伝票をブラウザに一時保存）
+    // ============================================================================
+    let draftTimer = null;
+    function scheduleDraftSave() {
+      clearTimeout(draftTimer);
+      draftTimer = setTimeout(saveDraftNow, 500);
+    }
+
+    function saveDraftNow() {
+      if (currentStep === 'home' && scannedReceipts.length === 0) return;
+      const ok = storageSet(STORAGE_KEY_DRAFT, {
+        v: 2,
+        savedAt: Date.now(),
+        selectedFormType,
+        currentStep: currentStep === 'home' ? 'capture' : currentStep,
+        formState,
+        receipts: scannedReceipts.map(r => ({
+          id: r.id, thumbUrl: r.thumbUrl, rev: r.rev || 0, engine: r.engine || '',
+          status: (r.status === 'loading' || r.status === 'queued') ? 'error' : r.status,
+          errorMsg: (r.status === 'loading' || r.status === 'queued') ? '読取が中断されました。内容を確認してください。' : (r.errorMsg || ''),
+          data: r.data || blankReceiptData()
+        }))
+      });
+      if (!ok) console.warn('draft not saved (storage unavailable)');
+    }
+
+    function clearDraft() {
+      storageRemove(STORAGE_KEY_DRAFT);
+      renderResumeCard();
+    }
+
+    function renderResumeCard() {
+      const card = document.getElementById('resumeCard');
+      if (!card) return;
+      const d = storageGet(STORAGE_KEY_DRAFT);
+      if (!d || !d.formState || !FORM_LABELS[d.selectedFormType]) { card.classList.add('hidden'); return; }
+      const t = new Date(d.savedAt || Date.now());
+      const when = `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+      document.getElementById('resumeCardText').textContent =
+        `${FORM_LABELS[d.selectedFormType]}・レシート${(d.receipts || []).length}枚（${when} 保存）`;
+      card.classList.remove('hidden');
+    }
+
+    function resumeDraft() {
+      const d = storageGet(STORAGE_KEY_DRAFT);
+      if (!d) { renderResumeCard(); return; }
+      selectedFormType = d.selectedFormType;
+      formState = Object.assign(createInitialFormState(), d.formState);
+      scannedReceipts = (d.receipts || []).map(r => ({ ...r, fullUrl: null }));
+      renderReceiptList();
+      const step = ['capture', 'qa', 'preview'].includes(d.currentStep) ? d.currentStep : 'capture';
+      if (step === 'qa') {
+        qaQuestions = buildQuestionsQueue();
+        qaIndex = 0;
+        if (qaQuestions.length) { goToStep('qa'); renderCurrentQuestion(); } else goToStep('preview');
+      } else {
+        goToStep(step);
+      }
+      showToast('前回の作業を再開しました', 'success');
+    }
+
+    function discardDraft() {
+      clearDraft();
+      showToast('一時保存データを破棄しました', 'info');
+    }
+
+    // ============================================================================
+    // 4. TOAST & HELPERS
+    // ============================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const bgClass = type === 'success' ? 'bg-emerald-700 text-white'
+        : type === 'error' ? 'bg-rose-600 text-white'
+        : 'bg-slate-900 text-white';
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 animate-fade-up ${bgClass}`;
+      toast.setAttribute('role', 'status');
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => toast.remove(), 260);
+      }, 3600);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    // for values placed inside onclick="fn('...')" attributes
+    function jsAttr(str) {
+      return escapeHtml(String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+    }
+
+    // アイコンCDNが読めなくても本体は動くように
+    function renderIcons() {
+      try { if (window.lucide) window.lucide.createIcons(); } catch (e) { /* icons are decorative */ }
+    }
+
+    function yen(n) { return '¥' + (Number(n) || 0).toLocaleString('ja-JP'); }
+
+    // ============================================================================
+    // 5. NAVIGATION & WORKFLOW STEPS
+    // ============================================================================
+    function handleLogoClick() {
+      saveDraftNow();
+      renderResumeCard();
+      goToStep('home');
+    }
+
+    function selectFormType(type) {
+      selectedFormType = type;
+      scannedReceipts = [];
+      editingReceiptId = null;
+      formState = createInitialFormState();
+      clearDraft();
+      renderReceiptList();
+      goToStep('capture');
+    }
+
+    function goToStep(step) {
+      currentStep = step;
+      document.getElementById('viewHome').classList.toggle('hidden', step !== 'home');
+      document.getElementById('viewCapture').classList.toggle('hidden', step !== 'capture');
+      document.getElementById('viewQA').classList.toggle('hidden', step !== 'qa');
+      document.getElementById('viewPreview').classList.toggle('hidden', step !== 'preview');
+      document.getElementById('stepProgressBar').classList.toggle('hidden', step === 'home');
+
+      if (step !== 'home') {
+        document.getElementById('selectedFormBadge').textContent = FORM_LABELS[selectedFormType];
+        updateStepDots(step);
+      } else {
+        renderResumeCard();
+      }
+      if (step === 'preview') renderPaperPreview();
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      renderIcons();
+      scheduleDraftSave();
+    }
+
+    function updateStepDots(step) {
+      const order = { capture: 1, qa: 2, preview: 3 };
+      const activeIdx = order[step] || 1;
+      [1, 2, 3].forEach(i => {
+        const dot = document.getElementById(`stepDot${i}`);
+        const badge = dot.querySelector('span:first-child');
+        if (i === activeIdx) {
+          dot.className = 'flex items-center gap-1 font-bold text-indigo-600';
+          badge.className = 'w-5 h-5 rounded-full flex items-center justify-center text-xs bg-indigo-600 text-white';
+        } else if (i < activeIdx) {
+          dot.className = 'flex items-center gap-1 font-medium text-emerald-600';
+          badge.className = 'w-5 h-5 rounded-full flex items-center justify-center text-xs bg-emerald-100 text-emerald-700';
+        } else {
+          dot.className = 'flex items-center gap-1 font-medium text-slate-400';
+          badge.className = 'w-5 h-5 rounded-full flex items-center justify-center text-xs bg-slate-200 text-slate-500';
+        }
+      });
+    }
+
+    // ============================================================================
+    // 6. CAMERA / FILES → OCR QUEUE
+    // ============================================================================
+    async function triggerCameraCapture() {
+      // スマホはネイティブカメラ（オートフォーカス・高解像度）が確実
+      const isTouchMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      if (isTouchMobile || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
+        document.getElementById('cameraFileInput').click();
+        return;
+      }
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment', width: { ideal: 1600 }, height: { ideal: 1200 } },
+          audio: false
+        });
+        document.getElementById('cameraVideo').srcObject = cameraStream;
+        document.getElementById('cameraModal').classList.remove('hidden');
+        renderIcons();
+      } catch (err) {
+        // カメラが使えない環境（埋め込み表示など）はファイル選択へ
+        document.getElementById('cameraFileInput').click();
+      }
+    }
+
+    function closeCameraModal() {
+      const modal = document.getElementById('cameraModal');
+      if (modal) modal.classList.add('hidden');
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(t => t.stop());
+        cameraStream = null;
+      }
+    }
+
+    function capturePhotoFromVideo() {
+      const video = document.getElementById('cameraVideo');
+      if (!video.videoWidth) return;
+      const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+      closeCameraModal();
+      addReceiptFromDataUrl(dataUrl);
+    }
+
+    async function handleFilesSelected(event) {
+      const files = Array.from(event.target.files || []);
+      event.target.value = '';
+      await addReceiptFiles(files);
+    }
+
+    async function addReceiptFiles(files) {
+      const images = files.filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(f.name));
+      if (files.length && !images.length) {
+        showToast('画像ファイル（JPEG / PNG など）を選択してください。', 'error');
+        return;
+      }
+      for (const file of images) {
+        try {
+          const resized = await resizeImageFile(file, 1600, 0.86);
+          await addReceiptFromDataUrl(resized);
+        } catch (err) {
+          showToast(`「${file.name}」を読み込めませんでした。JPEG / PNG で保存し直してお試しください。`, 'error');
+        }
+      }
+    }
+
+    function loadImage(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = src;
+      });
+    }
+
+    function drawScaled(img, maxDim, quality) {
+      let { width, height } = img;
+      const scale = Math.min(1, maxDim / Math.max(width, height));
+      width = Math.round(width * scale);
+      height = Math.round(height * scale);
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      return canvas.toDataURL('image/jpeg', quality);
+    }
+
+    function resizeImageFile(file, maxDim = 1600, quality = 0.86) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = e => loadImage(e.target.result).then(img => resolve(drawScaled(img, maxDim, quality))).catch(reject);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function dataUrlToBlob(dataUrl) {
+      const [meta, b64] = dataUrl.split(',');
+      const mime = (meta.match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
+      const bin = atob(b64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr], { type: mime });
+    }
+
+    function blankReceiptData() {
+      const today = getTodayISO();
+      return {
+        isoDate: today, monthDay: formatMMDD(today), storeOrProvider: '',
+        expenseType: selectedFormType === 'entertainment' ? '飲食（接待）' : '交通費',
+        transportMethod: '', departure: '', arrival: '', tripType: '片',
+        amount: 0, invoiceNumber: '', memo: ''
+      };
+    }
+
+    async function addReceiptFromDataUrl(dataUrl) {
+      let thumbUrl = dataUrl;
+      try { thumbUrl = drawScaled(await loadImage(dataUrl), 220, 0.72); } catch (e) { /* keep full */ }
+      const entry = {
+        id: 'rcpt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        thumbUrl, fullUrl: dataUrl, status: 'queued', data: null, rev: 0, errorMsg: '', engine: ''
+      };
+      scannedReceipts.push(entry);
+      renderReceiptList();
+      enqueueOcr(entry);
+    }
+
+    // ---- 同時2件までのOCRキュー ----
+    const ocrQueue = [];
+    let ocrRunning = 0;
+    function enqueueOcr(entry) {
+      entry.status = 'queued';
+      ocrQueue.push(entry);
+      pumpOcrQueue();
+    }
+    function pumpOcrQueue() {
+      while (ocrRunning < OCR_CONCURRENCY && ocrQueue.length) {
+        const entry = ocrQueue.shift();
+        if (!scannedReceipts.includes(entry)) continue; // 削除済み
+        ocrRunning++;
+        runOcr(entry).finally(() => { ocrRunning--; pumpOcrQueue(); });
+      }
+    }
+
+    let noEngineToastShown = false;
+    async function runOcr(entry) {
+      entry.status = 'loading';
+      renderReceiptList();
+      await engineReady;
+      try {
+        if (ocrEngine === 'none') {
+          const err = new Error('no_engine'); err.code = 'no_engine'; throw err;
+        }
+        const extracted = await analyzeReceipt(entry.fullUrl);
+        entry.data = extracted;
+        entry.status = 'done';
+        entry.engine = ocrEngine;
+        entry.errorMsg = '';
+      } catch (err) {
+        entry.status = 'error';
+        entry.data = entry.data || blankReceiptData();
+        entry.errorMsg = ocrErrorMessage(err);
+        if (err && err.code === 'no_engine') {
+          if (!noEngineToastShown) {
+            noEngineToastShown = true;
+            showToast('この画面ではAI読取が使えません。各レシートの「編集」から手入力できます。', 'info');
+          }
+        } else {
+          showToast('読み取れなかったレシートがあります。「編集」で補正するか「再読取」を押してください。', 'error');
+        }
+      }
+      entry.rev = (entry.rev || 0) + 1;
+      renderReceiptList();
+      scheduleDraftSave();
+    }
+
+    function ocrErrorMessage(err) {
+      const code = err && err.code;
+      if (code === 'no_engine') return 'AI読取が使えない環境です。「編集」から入力してください。';
+      if (code === 'not_granted') return 'Claudeの利用が許可されませんでした。手入力で続けられます。';
+      if (code === 'rate_limited') return '混み合っています。少し待ってから「再読取」してください。';
+      if (code === 'invalid_json') return 'AIの回答を解釈できませんでした。「再読取」するか手入力してください。';
+      if (code === 'http_401' || code === 'http_403' || code === 'http_400') return 'Gemini APIキーを確認してください（設定から変更できます）。';
+      return '読み取りに失敗しました。「再読取」するか手入力してください。';
+    }
+
+    function retryReceipt(id) {
+      const r = scannedReceipts.find(x => x.id === id);
+      if (!r) return;
+      if (!r.fullUrl) {
+        showToast('再開したデータには元画像がありません。もう一度撮影するか「編集」で入力してください。', 'info');
+        return;
+      }
+      enqueueOcr(r);
+      renderReceiptList();
+    }
+
+    // ---- OCR prompt (共通) ----
+    function buildReceiptPrompt() {
+      const today = getTodayISO();
+      return `あなたは日本の経理精算アシスタントです。添付されたレシート・領収書（または乗車券・ホテル明細）の画像1枚を読み取ってください。
+今日は ${today} です。
+・isoDate: 利用日を YYYY-MM-DD 形式で。年が書かれていなければ、今日以前で最も近い日付になる年で補完。読めなければ空文字。
+・monthDay: M/D 形式（例: 11/28）。
+・storeOrProvider: 鉄道会社・航空会社・タクシー会社・ホテル名・飲食店名・購入店舗名など（発行元）。
+・expenseType: 次のどれか1つ -> "交通費", "宿泊費", "その他経費", "飲食（接待）", "贈答（中元・歳暮・手土産）", "慶弔", "ゴルフ・その他"
+・transportMethod: 交通・宿泊の種別（"新幹線", "JR", "私鉄", "地下鉄", "タクシー", "飛行機", "バス", "ホテル" など。該当しなければ空文字）
+・departure / arrival: 乗車駅・降車駅（出発地・到着地）。なければ空文字。
+・tripType: 往復なら "往"、それ以外は "片"
+・amount: 税込の支払合計（整数・記号なし）。「合計」「お支払」「領収金額」を優先し、お預り・お釣りは使わない。
+・invoiceNumber: 適格請求書発行事業者の登録番号（T＋13桁）。なければ空文字。
+・memo: 品目や但し書きの要約（20文字以内）
+・confidence: 金額と日付の読み取りに自信があれば "high"、かすれ・切れなどで不確かなら "low"
+
+次のキーを持つJSONオブジェクト1つだけを返してください（説明文は不要）:
+{"isoDate":"","monthDay":"","storeOrProvider":"","expenseType":"","transportMethod":"","departure":"","arrival":"","tripType":"片","amount":0,"invoiceNumber":"","memo":"","confidence":"high"}`;
+    }
+
+    function normalizeReceipt(parsed) {
+      parsed = parsed && typeof parsed === 'object' ? parsed : {};
+      const cleanIso = /^\d{4}-\d{2}-\d{2}$/.test(parsed.isoDate || '') ? parsed.isoDate : getTodayISO();
+      const amount = Math.max(0, Math.round(Number(String(parsed.amount ?? '').replace(/[^\d.]/g, '')) || 0));
+      let type = EXPENSE_TYPES.includes(parsed.expenseType) ? parsed.expenseType : '';
+      if (!type) type = selectedFormType === 'entertainment' ? '飲食（接待）' : '交通費';
+      const inv = String(parsed.invoiceNumber || '').replace(/[\s-]/g, '').toUpperCase();
+      return {
+        isoDate: cleanIso,
+        monthDay: formatMMDD(cleanIso),
+        storeOrProvider: String(parsed.storeOrProvider || ''),
+        expenseType: type,
+        transportMethod: String(parsed.transportMethod || ''),
+        departure: String(parsed.departure || ''),
+        arrival: String(parsed.arrival || ''),
+        tripType: parsed.tripType === '往' ? '往' : '片',
+        amount,
+        invoiceNumber: inv,
+        memo: String(parsed.memo || ''),
+        lowConfidence: parsed.confidence === 'low' || !/^\d{4}-\d{2}-\d{2}$/.test(parsed.isoDate || '') || amount === 0
+      };
+    }
+
+    async function analyzeReceipt(dataUrl) {
+      if (ocrEngine === 'claude') {
+        const parsed = await claudeSample.json(buildReceiptPrompt(), { images: [dataUrlToBlob(dataUrl)] });
+        return normalizeReceipt(parsed);
+      }
+      if (ocrEngine === 'gemini') {
+        return normalizeReceipt(await analyzeReceiptWithGemini(dataUrl.split(',')[1], 'image/jpeg'));
+      }
+      const err = new Error('no_engine'); err.code = 'no_engine'; throw err;
+    }
+
+    async function analyzeReceiptWithGemini(base64ImageData, mimeType) {
+      const model = encodeURIComponent(aiSettings.geminiModel || 'gemini-2.5-flash');
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+      const payload = {
+        contents: [{ role: 'user', parts: [{ text: buildReceiptPrompt() }, { inlineData: { mimeType, data: base64ImageData } }] }],
+        generationConfig: { responseMimeType: 'application/json' }
+      };
+      const delays = [1000, 2500];
+      for (let attempt = 0; ; attempt++) {
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': aiSettings.geminiKey },
+          body: JSON.stringify(payload)
+        });
+        if (response.ok) {
+          const result = await response.json();
+          const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!rawText) { const e = new Error('empty'); e.code = 'invalid_json'; throw e; }
+          return JSON.parse(rawText.replace(/^```(?:json)?|```$/g, '').trim());
+        }
+        // 429 / 5xx だけ再試行。キー間違い（4xx）は即エラー
+        if ((response.status === 429 || response.status >= 500) && attempt < delays.length) {
+          await new Promise(r => setTimeout(r, delays[attempt]));
+          continue;
+        }
+        const e = new Error(`HTTP ${response.status}`);
+        e.code = response.status === 429 ? 'rate_limited' : `http_${response.status}`;
+        throw e;
+      }
+    }
+
+    function formatMMDD(isoStr) {
+      if (!isoStr || !isoStr.includes('-')) return '';
+      const parts = isoStr.split('-');
+      if (parts.length < 3) return isoStr;
+      return `${Number(parts[1])}/${Number(parts[2])}`;
+    }
+
+    function removeReceipt(id) {
+      scannedReceipts = scannedReceipts.filter(r => r.id !== id);
+      if (editingReceiptId === id) editingReceiptId = null;
+      renderReceiptList();
+      scheduleDraftSave();
+    }
+
+    function startEditReceipt(id) {
+      editingReceiptId = editingReceiptId === id ? null : id;
+      renderReceiptList();
+      if (editingReceiptId) setTimeout(() => document.getElementById(`rcAmt_${id}`)?.focus(), 30);
+    }
+
+    function saveReceiptEdit(id) {
+      const r = scannedReceipts.find(x => x.id === id);
+      if (!r) return;
+      const val = k => document.getElementById(`rc${k}_${id}`)?.value ?? '';
+      const iso = val('Date') || getTodayISO();
+      r.data = {
+        ...(r.data || blankReceiptData()),
+        isoDate: iso,
+        monthDay: formatMMDD(iso),
+        storeOrProvider: val('Store').trim(),
+        expenseType: val('Type'),
+        transportMethod: val('Method').trim(),
+        departure: val('Dep').trim(),
+        arrival: val('Arr').trim(),
+        tripType: val('Trip') === '往' ? '往' : '片',
+        amount: Math.max(0, Math.round(Number(val('Amt')) || 0)),
+        invoiceNumber: val('Inv').replace(/[\s-]/g, '').toUpperCase(),
+        lowConfidence: false
+      };
+      r.status = 'done';
+      r.errorMsg = '';
+      r.rev = (r.rev || 0) + 1;
+      editingReceiptId = null;
+      renderReceiptList();
+      scheduleDraftSave();
+    }
+
+    function receiptDupKey(d) {
+      return `${d.isoDate}|${d.amount}|${String(d.storeOrProvider || '').replace(/\s/g, '')}`;
+    }
+
+    function renderReceiptEditor(r) {
+      const d = r.data || blankReceiptData();
+      const id = r.id;
+      return `
+        <div class="mt-3 pt-3 border-t border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <label class="text-[11px] font-semibold text-slate-600 col-span-1">利用日
+            <input id="rcDate_${id}" type="date" value="${escapeHtml(d.isoDate)}" class="fld mt-0.5" /></label>
+          <label class="text-[11px] font-semibold text-slate-600 col-span-1">金額（税込・円）
+            <input id="rcAmt_${id}" type="number" inputmode="numeric" min="0" value="${d.amount || ''}" class="fld mt-0.5 text-right tabular" /></label>
+          <label class="text-[11px] font-semibold text-slate-600 col-span-2">店舗・交通機関（発行元）
+            <input id="rcStore_${id}" type="text" value="${escapeHtml(d.storeOrProvider)}" placeholder="例：JR東海 / 〇〇ホテル" class="fld mt-0.5" /></label>
+          <label class="text-[11px] font-semibold text-slate-600 col-span-1">種別
+            <select id="rcType_${id}" class="fld mt-0.5">
+              ${EXPENSE_TYPES.map(t => `<option value="${escapeHtml(t)}" ${d.expenseType === t ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}
+            </select></label>
+          <label class="text-[11px] font-semibold text-slate-600 col-span-1">利用機関
+            <input id="rcMethod_${id}" type="text" value="${escapeHtml(d.transportMethod)}" placeholder="新幹線 / タクシー" class="fld mt-0.5" /></label>
+          <label class="text-[11px] font-semibold text-slate-600 col-span-1">出発
+            <input id="rcDep_${id}" type="text" value="${escapeHtml(d.departure)}" class="fld mt-0.5" /></label>
+          <label class="text-[11px] font-semibold text-slate-600 col-span-1">到着
+            <input id="rcArr_${id}" type="text" value="${escapeHtml(d.arrival)}" class="fld mt-0.5" /></label>
+          <label class="text-[11px] font-semibold text-slate-600 col-span-1">片道 / 往復
+            <select id="rcTrip_${id}" class="fld mt-0.5">
+              <option value="片" ${d.tripType !== '往' ? 'selected' : ''}>片（片道）</option>
+              <option value="往" ${d.tripType === '往' ? 'selected' : ''}>往（往復）</option>
+            </select></label>
+          <label class="text-[11px] font-semibold text-slate-600 col-span-1 sm:col-span-3">登録番号（インボイス）
+            <input id="rcInv_${id}" type="text" value="${escapeHtml(d.invoiceNumber)}" placeholder="T + 13桁" class="fld mt-0.5 tabular" /></label>
+          <div class="col-span-2 sm:col-span-4 flex justify-end gap-2 pt-1">
+            <button type="button" onclick="startEditReceipt('${id}')" class="px-3 py-1.5 rounded-lg text-xs text-slate-600 hover:bg-slate-100">キャンセル</button>
+            <button type="button" onclick="saveReceiptEdit('${id}')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">この内容で確定</button>
+          </div>
+        </div>`;
+    }
+
+    function renderReceiptList() {
+      const emptyEl = document.getElementById('receiptListEmpty');
+      const listContainer = document.getElementById('receiptListContainer');
+      const cardsEl = document.getElementById('receiptCards');
+      const btnNext = document.getElementById('btnProceedQA');
+
+      if (scannedReceipts.length === 0) {
+        emptyEl.classList.remove('hidden');
+        listContainer.classList.add('hidden');
+        btnNext.disabled = true;
+        return;
+      }
+      emptyEl.classList.add('hidden');
+      listContainer.classList.remove('hidden');
+
+      const pending = scannedReceipts.filter(r => r.status === 'loading' || r.status === 'queued').length;
+      btnNext.disabled = pending > 0;
+
+      const dupCount = {};
+      scannedReceipts.forEach(r => { if (r.data && r.data.amount) { const k = receiptDupKey(r.data); dupCount[k] = (dupCount[k] || 0) + 1; } });
+
+      let sum = 0;
+      cardsEl.innerHTML = scannedReceipts.map((r, idx) => {
+        if (r.status === 'loading' || r.status === 'queued') {
+          return `
+            <div class="flex items-center gap-3.5 p-3 rounded-xl border border-indigo-200 bg-indigo-50/40 ${r.status === 'loading' ? 'animate-pulse' : ''}">
+              <img src="${escapeHtml(r.thumbUrl)}" alt="レシート${idx + 1}" class="w-14 h-14 rounded-lg object-cover border border-slate-200 shrink-0" />
+              <div class="flex-1 min-w-0">
+                <div class="text-xs font-bold text-indigo-700 flex items-center gap-1.5">
+                  <span class="inline-block w-2 h-2 rounded-full bg-indigo-600 ${r.status === 'loading' ? 'animate-ping' : ''}"></span>
+                  ${r.status === 'loading' ? `AIで解析中…（${idx + 1}枚目）` : `読取待ち（${idx + 1}枚目）`}
+                </div>
+                <p class="text-xs text-slate-500 mt-1">日付・金額・店舗/交通機関を抽出しています。1枚あたり数秒〜数十秒かかります。</p>
+              </div>
+              <button onclick="removeReceipt('${r.id}')" class="text-[11px] text-rose-500 hover:text-rose-700 shrink-0">削除</button>
+            </div>`;
+        }
+
+        const d = r.data || {};
+        sum += Number(d.amount) || 0;
+        const isErr = r.status === 'error';
+        const isDup = d.amount && dupCount[receiptDupKey(d)] > 1;
+        const invBad = d.invoiceNumber && !/^T\d{13}$/.test(d.invoiceNumber);
+        const routeBadge = (d.departure || d.arrival)
+          ? `<span class="text-[11px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded">${escapeHtml(d.departure || '?')} ～ ${escapeHtml(d.arrival || '?')}${d.tripType === '往' ? '（往復）' : ''}</span>` : '';
+        const editing = editingReceiptId === r.id;
+
+        return `
+          <div class="p-3 rounded-xl border ${isErr ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-white'}">
+            <div class="flex items-center gap-3.5">
+              <img src="${escapeHtml(r.thumbUrl)}" alt="レシート${idx + 1}" class="w-14 h-14 rounded-lg object-cover border border-slate-200 shrink-0" />
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">${escapeHtml(d.expenseType || '経費')}</span>
+                  <span class="text-xs font-semibold text-slate-500 tabular">${escapeHtml(d.monthDay || '')}</span>
+                  ${routeBadge}
+                  ${d.invoiceNumber && !invBad ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">インボイス有</span>` : ''}
+                  ${invBad ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800">登録番号の桁を確認</span>` : ''}
+                  ${isDup ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800">重複の可能性</span>` : ''}
+                  ${!isErr && d.lowConfidence ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800">要確認</span>` : ''}
+                </div>
+                <p class="text-sm font-bold text-slate-900 truncate mt-0.5">${escapeHtml(d.storeOrProvider || d.transportMethod || (isErr ? '未入力' : '名称未検出'))}</p>
+                ${isErr ? `<p class="text-xs text-rose-600">${escapeHtml(r.errorMsg || '読み取りに失敗しました')}</p>`
+                  : (d.memo ? `<p class="text-xs text-slate-500 truncate">${escapeHtml(d.memo)}</p>` : '')}
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-base font-bold text-slate-900 tabular">${yen(d.amount)}</div>
+                <div class="flex items-center justify-end gap-2.5 mt-1 text-[11px]">
+                  ${isErr && r.fullUrl ? `<button onclick="retryReceipt('${r.id}')" class="text-indigo-600 hover:text-indigo-800 font-semibold">再読取</button>` : ''}
+                  <button onclick="startEditReceipt('${r.id}')" class="text-slate-600 hover:text-slate-900 font-semibold">${editing ? '閉じる' : '編集'}</button>
+                  <button onclick="removeReceipt('${r.id}')" class="text-rose-500 hover:text-rose-700">削除</button>
+                </div>
+              </div>
+            </div>
+            ${editing ? renderReceiptEditor(r) : ''}
+          </div>`;
+      }).join('');
+
+      document.getElementById('receiptCountLabel').textContent =
+        `読み取り済みレシート (${scannedReceipts.length}枚${pending ? `・解析中${pending}` : ''})`;
+      document.getElementById('receiptTotalLabel').textContent = `合計: ${yen(sum)}`;
+      renderIcons();
+    }
+
+    // サンプルデータ（動作確認用・架空の内容）
+    function addSampleReceipts() {
+      const thumb = createSampleReceiptSvgDataUrl();
+      const today = getTodayISO();
+      const shift = n => { const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+      const mk = (iso, o) => ({
+        id: 'sample_' + Math.random().toString(36).slice(2, 9), thumbUrl: thumb, fullUrl: null, status: 'done', rev: 1, engine: 'sample',
+        data: { isoDate: iso, monthDay: formatMMDD(iso), transportMethod: '', departure: '', arrival: '', tripType: '片', invoiceNumber: '', memo: '', ...o }
+      });
+      if (selectedFormType === 'business_trip') {
+        scannedReceipts.push(
+          mk(shift(-2), { storeOrProvider: 'JR東海（東海道新幹線）', expenseType: '交通費', transportMethod: '新幹線', departure: '新大阪', arrival: '東京', tripType: '往', amount: 29440, invoiceNumber: 'T9010001008888', memo: 'のぞみ指定席往復（サンプル）' }),
+          mk(shift(-2), { storeOrProvider: 'サンプルホテル東京京橋', expenseType: '宿泊費', transportMethod: 'ホテル', amount: 14500, invoiceNumber: 'T4010001009999', memo: '素泊まり1泊（サンプル）' }),
+          mk(shift(-1), { storeOrProvider: 'サンプル文具店', expenseType: 'その他経費', amount: 1320, memo: '資料用ファイル（サンプル）' })
+        );
+      } else if (selectedFormType === 'transport') {
+        scannedReceipts.push(
+          mk(shift(-1), { storeOrProvider: 'Osaka Metro', expenseType: '交通費', transportMethod: '地下鉄', departure: '梅田', arrival: '本町', tripType: '往', amount: 480, memo: '地下鉄往復（サンプル）' }),
+          mk(today, { storeOrProvider: 'サンプル交通タクシー', expenseType: '交通費', transportMethod: 'タクシー', amount: 1850, invoiceNumber: 'T1120001005555', memo: 'タクシー乗車代（サンプル）' })
+        );
+      } else {
+        scannedReceipts.push(
+          mk(shift(-1), { storeOrProvider: '和食処 サンプル', expenseType: '飲食（接待）', amount: 38500, invoiceNumber: 'T8120001007777', memo: '会食飲食代（サンプル）' })
+        );
+      }
+      renderReceiptList();
+      scheduleDraftSave();
+      showToast('サンプルのレシートを追加しました（架空のデータです）', 'success');
+    }
+
+    function createSampleReceiptSvgDataUrl() {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+        <rect width="120" height="120" fill="#f1f5f9"/>
+        <rect x="24" y="14" width="72" height="92" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+        <line x1="34" y1="30" x2="86" y2="30" stroke="#94a3b8" stroke-width="3"/>
+        <line x1="34" y1="44" x2="74" y2="44" stroke="#cbd5e1" stroke-width="2"/>
+        <line x1="34" y1="56" x2="80" y2="56" stroke="#cbd5e1" stroke-width="2"/>
+        <line x1="34" y1="74" x2="86" y2="74" stroke="#6366f1" stroke-width="3"/>
+        <text x="60" y="94" font-size="11" text-anchor="middle" fill="#475569" font-family="sans-serif">SAMPLE</text>
+      </svg>`;
+      return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    }
+
+    // ============================================================================
+    // 7. MAP RECEIPTS → FORM (既存の手入力・修正を保持してマージ)
+    // ============================================================================
+    function proceedToQA(manualWithoutReceipts) {
+      editingReceiptId = null;
+      mapScannedReceiptsToFormState(manualWithoutReceipts);
+      qaQuestions = buildQuestionsQueue();
+      qaIndex = 0;
+      if (qaQuestions.length === 0) {
+        goToStep('preview');
+      } else {
+        goToStep('qa');
+        renderCurrentQuestion();
+      }
+    }
+
+    function rebuildAndGoQA() {
+      qaQuestions = buildQuestionsQueue();
+      qaIndex = 0;
+      if (qaQuestions.length === 0) {
+        showToast('確認が必要な未入力項目はありません', 'info');
+        return;
+      }
+      goToStep('qa');
+      renderCurrentQuestion();
+    }
+
+    function isBlankBtRow(r) { return !r.date && !r.provider && !r.route && !Number(r.transportFee) && !Number(r.lodgingFee) && !r.remarks; }
+    function isBlankOtherRow(r) { return !r.item && !Number(r.unitPrice) && !Number(r.amount) && !r.remarks; }
+    function isBlankTrRow(r) { return !r.date && !r.visit && !r.provider && !r.departure && !r.arrival && !Number(r.amount) && !r.remarks; }
+
+    // srcId付きの行は、元レシートが変わっていなければユーザーの修正を残す
+    function mergeRows(prevRows, receipts, buildRow, isBlank, carry) {
+      const prevBySrc = {};
+      prevRows.forEach(r => { if (r.srcId) prevBySrc[r.srcId] = r; });
+      const out = [];
+      receipts.forEach(rc => {
+        const prev = prevBySrc[rc.id];
+        if (prev && prev.srcRev === rc.rev) { out.push(prev); return; }
+        const row = buildRow(rc.data);
+        if (!row) return;
+        row.srcId = rc.id;
+        row.srcRev = rc.rev;
+        if (prev && carry) carry(prev, row);
+        out.push(row);
+      });
+      prevRows.forEach(r => { if (!r.srcId && !isBlank(r)) out.push(r); });
+      return out;
+    }
+
+    function mapScannedReceiptsToFormState(manualWithoutReceipts) {
+      const prev = formState;
+      const receipts = manualWithoutReceipts
+        ? []
+        : scannedReceipts.filter(r => r.data && (r.status === 'done' || r.status === 'error'));
+      const sig = receipts.map(r => `${r.id}:${r.rev}`).join(',');
+
+      prev.common.department = userProfile.department || prev.common.department;
+      prev.common.name = userProfile.name || prev.common.name;
+
+      if (selectedFormType === 'business_trip') {
+        const bt = prev.business_trip;
+        const isOther = d => d.expenseType === 'その他経費';
+        const isLodging = d => d.expenseType === '宿泊費' || /ホテル|旅館|宿泊|イン$|イン\s/.test((d.storeOrProvider || '') + (d.transportMethod || ''));
+
+        if (bt._sig !== sig) {
+          const dates = receipts.map(r => r.data.isoDate).filter(Boolean).sort();
+          if (dates.length > 0) {
+            bt.startDate = dates[0];
+            bt.endDate = dates[dates.length - 1];
+            const diff = calcDayDiff(bt.startDate, bt.endDate);
+            const hasLodging = receipts.some(r => isLodging(r.data));
+            bt.nights = hasLodging ? Math.max(1, diff) : diff;
+            bt.days = Math.max(1, diff + 1, bt.nights + 1);
+          }
+          bt._sig = sig;
+        }
+
+        bt.transportRows = mergeRows(bt.transportRows, receipts.filter(r => !isOther(r.data)), d => {
+          const lodging = isLodging(d);
+          let routeText = '';
+          if (lodging) routeText = d.storeOrProvider || '';
+          else if (d.departure || d.arrival) routeText = `${d.departure || ''} ～ ${d.arrival || ''}${d.tripType === '往' ? '（往復）' : ''}`;
+          return {
+            date: d.monthDay || formatMMDD(d.isoDate),
+            provider: lodging ? '宿泊' : (d.transportMethod || d.storeOrProvider || ''),
+            route: routeText,
+            transportFee: lodging ? 0 : d.amount,
+            lodgingFee: lodging ? d.amount : 0,
+            remarks: d.invoiceNumber ? `登録番号 ${d.invoiceNumber}` : (d.memo || '')
+          };
+        }, isBlankBtRow);
+
+        bt.otherRows = mergeRows(bt.otherRows, receipts.filter(r => isOther(r.data)), d => ({
+          item: d.memo || d.storeOrProvider || 'その他経費',
+          unitPrice: d.amount, qty: 1, amount: d.amount,
+          remarks: d.invoiceNumber ? `登録番号 ${d.invoiceNumber}` : (d.storeOrProvider || '')
+        }), isBlankOtherRow);
+
+        if (bt.transportRows.length === 0) {
+          bt.transportRows.push({ date: formatMMDD(getTodayISO()), provider: '', route: '', transportFee: 0, lodgingFee: 0, remarks: '' });
+        }
+      } else if (selectedFormType === 'transport') {
+        const tr = prev.transport;
+        tr.rows = mergeRows(tr.rows, receipts, d => ({
+          date: d.monthDay || formatMMDD(d.isoDate),
+          visit: '',
+          provider: d.transportMethod || d.storeOrProvider || '電車',
+          departure: d.departure || '',
+          arrival: d.arrival || '',
+          tripType: d.tripType === '往' ? '往' : '片',
+          amount: d.amount || 0,
+          remarks: d.invoiceNumber ? '領収書・インボイス有' : '領収書有'
+        }), isBlankTrRow, (old, row) => { row.visit = old.visit; });
+
+        if (tr.rows.length === 0) {
+          tr.rows.push({ date: formatMMDD(getTodayISO()), visit: '', provider: '電車', departure: '', arrival: '', tripType: '片', amount: 0, remarks: '' });
+        }
+      } else if (selectedFormType === 'entertainment') {
+        const ent = prev.entertainment;
+        if (receipts.length > 0 && ent._sig !== sig) {
+          const ds = receipts.map(r => r.data);
+          ent.eventDate = ds[0].isoDate || getTodayISO();
+          if (ENT_CATEGORIES.includes(ds[0].expenseType)) ent.category = ds[0].expenseType;
+          ent.storeName = ds.map(d => d.storeOrProvider).filter(Boolean).join('、');
+          ent.actualAmount = ds.reduce((acc, d) => acc + (Number(d.amount) || 0), 0);
+          const invList = ds.map(d => d.invoiceNumber).filter(Boolean);
+          ent.invoiceStatus = invList.length > 0 ? [...new Set(invList)].join(' / ') : '領収書確認要';
+          if (ds.length > 1) {
+            ent.remarks = '内訳：' + ds.map(d => `${d.storeOrProvider || '店舗'}(${yen(d.amount)})`).join('、');
+          }
+        }
+        ent._sig = sig;
+      }
+      formState = prev;
+    }
+
+    function calcDayDiff(startIso, endIso) {
+      const s = new Date(startIso + 'T00:00:00');
+      const e = new Date(endIso + 'T00:00:00');
+      if (isNaN(s) || isNaN(e)) return 0;
+      return Math.max(0, Math.round((e - s) / (1000 * 60 * 60 * 24)));
+    }
+
+    // Build dynamic one-by-one questions for missing or essential fields
+    function buildQuestionsQueue() {
+      const q = [];
+
+      // Ask department & name ONLY if not yet stored
+      if (!formState.common.department) {
+        q.push({
+          id: 'common_dept',
+          title: 'あなたの所属（部署名）を教えてください',
+          subtitle: '一度入力するとブラウザに保存され、次回から自動で入力されます。',
+          render: () => `
+            <div>
+              <input id="qaInputDept" type="text" value="${escapeHtml(formState.common.department)}" placeholder="例：営業部 第一課" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 outline-none text-base" autofocus />
+            </div>
+          `,
+          save: () => {
+            const val = document.getElementById('qaInputDept').value.trim();
+            saveUserProfile(val, userProfile.name || formState.common.name);
+          }
+        });
+      }
+
+      if (!formState.common.name) {
+        q.push({
+          id: 'common_name',
+          title: 'あなたの氏名を教えてください',
+          subtitle: '申請者氏名欄（㊞の左横）に記載されます。次回から自動入力されます。',
+          render: () => `
+            <div>
+              <input id="qaInputName" type="text" value="${escapeHtml(formState.common.name)}" placeholder="例：山田 太郎" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 outline-none text-base" autofocus />
+            </div>
+          `,
+          save: () => {
+            const val = document.getElementById('qaInputName').value.trim();
+            saveUserProfile(userProfile.department || formState.common.department, val);
+          }
+        });
+      }
+
+      // Form-specific one-by-one questions
+      if (selectedFormType === 'business_trip') {
+        const bt = formState.business_trip;
+
+        q.push({
+          id: 'bt_period',
+          title: '出張期間を確認してください',
+          subtitle: 'レシートの日付から初期値を設定しています。必要に応じて変更してください。',
+          render: () => `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">開始日</label>
+                <input id="qaBtStart" type="date" value="${escapeHtml(bt.startDate)}" onchange="autoRecalcBtNightsInQA()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">終了日</label>
+                <input id="qaBtEnd" type="date" value="${escapeHtml(bt.endDate)}" onchange="autoRecalcBtNightsInQA()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">宿泊数（泊）</label>
+                <input id="qaBtNights" type="number" inputmode="numeric" min="0" value="${bt.nights}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">日数（日）</label>
+                <input id="qaBtDays" type="number" inputmode="numeric" min="1" value="${bt.days}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              </div>
+            </div>
+          `,
+          save: () => {
+            bt.startDate = document.getElementById('qaBtStart').value || bt.startDate;
+            bt.endDate = document.getElementById('qaBtEnd').value || bt.endDate;
+            bt.nights = Math.max(0, Number(document.getElementById('qaBtNights').value) || 0);
+            bt.days = Math.max(1, Number(document.getElementById('qaBtDays').value) || 1);
+          }
+        });
+
+        q.push({
+          id: 'bt_destination',
+          title: '出張先はどこですか？',
+          subtitle: '地域名や訪問先企業名を入力してください。',
+          render: () => `
+            <div>
+              <input id="qaBtDest" type="text" value="${escapeHtml(bt.destination)}" placeholder="例：東京都千代田区（株式会社〇〇 本社）" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-indigo-600 outline-none text-base" />
+              <div class="flex flex-wrap gap-2 mt-3">
+                ${['東京都内', '大阪府内', '名古屋市内', '福岡市内', '札幌市内'].map(chip => `
+                  <button type="button" onclick="appendChipValue('qaBtDest', '${chip}')" class="text-xs px-3 py-1.5 rounded-full bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">+ ${chip}</button>
+                `).join('')}
+              </div>
+            </div>
+          `,
+          save: () => {
+            bt.destination = document.getElementById('qaBtDest').value.trim();
+          }
+        });
+
+        q.push({
+          id: 'bt_purpose',
+          title: '出張の目的は何ですか？',
+          subtitle: '具体的な用件を入力するか、候補から選択してください。',
+          render: () => `
+            <div>
+              <input id="qaBtPurpose" type="text" value="${escapeHtml(bt.purpose)}" placeholder="例：新規案件の商談および現地視察" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-indigo-600 outline-none text-base" />
+              <div class="flex flex-wrap gap-2 mt-3">
+                ${['商談・打ち合わせ', '顧客訪問・導入支援', '展示会・セミナー参加', '現地調査・視察', '社内会議・研修'].map(chip => `
+                  <button type="button" onclick="setInputValue('qaBtPurpose', '${chip}')" class="text-xs px-3 py-1.5 rounded-full bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">${chip}</button>
+                `).join('')}
+              </div>
+            </div>
+          `,
+          save: () => {
+            bt.purpose = document.getElementById('qaBtPurpose').value.trim();
+          }
+        });
+
+        // Ask missing route/hotel details for any row where route is empty
+        bt.transportRows.forEach((row, idx) => {
+          if (!row.route && !isBlankBtRow(row)) {
+            q.push({
+              id: `bt_row_${idx}`,
+              title: `${row.date || (idx + 1) + '件目'}「${row.provider || '交通・宿泊'}（¥${(row.transportFee || row.lodgingFee || 0).toLocaleString()}）」の利用区間・宿泊先は？`,
+              subtitle: 'レシートから区間・宿泊先が特定できなかったため教えてください。',
+              render: () => `
+                <div class="space-y-3">
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-600 mb-1">利用機関</label>
+                      <input id="qaBtRowProv_${idx}" type="text" value="${escapeHtml(row.provider)}" placeholder="例：新幹線 / タクシー / 宿泊" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-600 mb-1">交通費 / 宿泊費 (円)</label>
+                      <input id="qaBtRowAmt_${idx}" type="number" inputmode="numeric" value="${row.transportFee || row.lodgingFee || ''}" placeholder="金額" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                    </div>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">区間 または 宿泊先名</label>
+                    <input id="qaBtRowRoute_${idx}" type="text" value="${escapeHtml(row.route)}" placeholder="例：新大阪 ～ 東京（往復） / 〇〇ホテル" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-base" />
+                  </div>
+                </div>
+              `,
+              save: () => {
+                row.provider = document.getElementById(`qaBtRowProv_${idx}`).value.trim();
+                row.route = document.getElementById(`qaBtRowRoute_${idx}`).value.trim();
+                const enteredAmt = Number(document.getElementById(`qaBtRowAmt_${idx}`).value) || 0;
+                if (row.lodgingFee > 0 || /ホテル|宿|イン/.test(row.provider + row.route)) {
+                  row.lodgingFee = enteredAmt;
+                  row.transportFee = 0;
+                } else {
+                  row.transportFee = enteredAmt;
+                }
+              }
+            });
+          }
+        });
+
+        q.push({
+          id: 'bt_per_diem',
+          title: '出張日当の請求はありますか？',
+          subtitle: '社内規定の日当単価がある場合は入力してください。ない場合は「0円」のまま次へ進めます。',
+          render: () => `
+            <div class="space-y-3">
+              <div class="grid grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">日当 単価（円/日）</label>
+                  <input id="qaBtPerDiemUnit" type="number" inputmode="numeric" min="0" step="100" value="${bt.perDiemUnit || ''}" placeholder="0" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-base" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">対象日数（日）</label>
+                  <input id="qaBtPerDiemDays" type="number" inputmode="numeric" min="0" value="${bt.perDiemDays || bt.days || 1}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-base" />
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="setInputValue('qaBtPerDiemUnit', '0'); submitCurrentQuestion();" class="text-xs px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700">日当なし（0円で次へ）</button>
+                <button type="button" onclick="setInputValue('qaBtPerDiemUnit', '2000')" class="text-xs px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100">¥2,000 /日</button>
+                <button type="button" onclick="setInputValue('qaBtPerDiemUnit', '3000')" class="text-xs px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100">¥3,000 /日</button>
+              </div>
+            </div>
+          `,
+          save: () => {
+            bt.perDiemUnit = Math.max(0, Number(document.getElementById('qaBtPerDiemUnit').value) || 0);
+            bt.perDiemDays = bt.perDiemUnit > 0
+              ? Math.max(1, Number(document.getElementById('qaBtPerDiemDays').value) || bt.days || 1)
+              : 0;
+          }
+        });
+
+        q.push({
+          id: 'bt_advance',
+          title: '事前の仮払金額はありますか？',
+          subtitle: '会社から事前に仮払金を受け取っている場合は金額を入力してください。',
+          render: () => `
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">仮払金額（円）</label>
+                <input id="qaBtAdvance" type="number" inputmode="numeric" min="0" step="1000" value="${bt.advancePayment || ''}" placeholder="0" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-base" />
+              </div>
+              <button type="button" onclick="setInputValue('qaBtAdvance', '0'); submitCurrentQuestion();" class="text-xs px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700">
+                仮払金なし（0円で完了）
+              </button>
+            </div>
+          `,
+          save: () => {
+            bt.advancePayment = Math.max(0, Number(document.getElementById('qaBtAdvance').value) || 0);
+          }
+        });
+
+      } else if (selectedFormType === 'transport') {
+        const rows = formState.transport.rows;
+        rows.forEach((row, idx) => {
+          if (isBlankTrRow(row)) return;
+          if (row.visit && (row.departure || row.arrival) && Number(row.amount) > 0) return; // 入力済み
+          q.push({
+            id: `tr_row_${idx}`,
+            title: `${idx + 1}件目（${row.date || '日付未設定'}・¥${Number(row.amount || 0).toLocaleString()}）の訪問先・区間を確認してください`,
+            subtitle: 'レシートから読み取れなかった訪問先・用件や発着駅を補完してください。',
+            render: () => {
+              const prevVisit = idx > 0 && rows[idx - 1].visit ? rows[idx - 1].visit : '';
+              return `
+                <div class="space-y-3">
+                  <div>
+                    <div class="flex items-center justify-between mb-1">
+                      <label class="text-xs font-semibold text-slate-600">訪問先・用件</label>
+                      ${prevVisit ? `<button type="button" onclick="setInputValue('qaTrVisit_${idx}', '${jsAttr(prevVisit)}')" class="text-[11px] text-indigo-600 hover:underline font-medium">前回と同じ「${escapeHtml(prevVisit)}」を入力</button>` : ''}
+                    </div>
+                    <input id="qaTrVisit_${idx}" type="text" value="${escapeHtml(row.visit)}" placeholder="例：〇〇株式会社 商談" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                  </div>
+                  <div class="grid grid-cols-3 gap-2.5">
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-600 mb-1">月/日</label>
+                      <input id="qaTrDate_${idx}" type="text" value="${escapeHtml(row.date)}" placeholder="11/28" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-600 mb-1">利用機関</label>
+                      <input id="qaTrProv_${idx}" type="text" value="${escapeHtml(row.provider)}" placeholder="JR / 地下鉄 / タクシー" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-600 mb-1">金額（円）</label>
+                      <input id="qaTrAmt_${idx}" type="number" inputmode="numeric" value="${row.amount || ''}" placeholder="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-600 mb-1">出発（駅・場所）</label>
+                      <input id="qaTrDep_${idx}" type="text" value="${escapeHtml(row.departure)}" placeholder="例：梅田" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-600 mb-1">到着（駅・場所）</label>
+                      <input id="qaTrArr_${idx}" type="text" value="${escapeHtml(row.arrival)}" placeholder="例：本町" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-600 mb-1">片道 / 往復</label>
+                      <select id="qaTrType_${idx}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                        <option value="片" ${row.tripType === '片' ? 'selected' : ''}>片（片道）</option>
+                        <option value="往" ${row.tripType === '往' ? 'selected' : ''}>往（往復）</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              `;
+            },
+            save: () => {
+              row.visit = document.getElementById(`qaTrVisit_${idx}`).value.trim();
+              row.date = document.getElementById(`qaTrDate_${idx}`).value.trim();
+              row.provider = document.getElementById(`qaTrProv_${idx}`).value.trim();
+              row.amount = Math.max(0, Number(document.getElementById(`qaTrAmt_${idx}`).value) || 0);
+              row.departure = document.getElementById(`qaTrDep_${idx}`).value.trim();
+              row.arrival = document.getElementById(`qaTrArr_${idx}`).value.trim();
+              row.tripType = document.getElementById(`qaTrType_${idx}`).value;
+            }
+          });
+        });
+
+      } else if (selectedFormType === 'entertainment') {
+        const ent = formState.entertainment;
+
+        q.push({
+          id: 'ent_date_cat',
+          title: '実施日と交際費の種別を確認してください',
+          subtitle: '該当する種別にチェックが入ります。',
+          render: () => `
+            <div class="space-y-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">実施日</label>
+                <input id="qaEntDate" type="date" value="${escapeHtml(ent.eventDate)}" class="w-full sm:w-60 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-2">種別</label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  ${['飲食（接待）', '贈答（中元・歳暮・手土産）', '慶弔', 'ゴルフ・その他'].map(cat => `
+                    <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 hover:border-indigo-400 cursor-pointer">
+                      <input type="radio" name="qaEntCat" value="${cat}" ${ent.category === cat ? 'checked' : ''} class="text-indigo-600" />
+                      <span class="text-sm font-medium text-slate-800">${cat}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          `,
+          save: () => {
+            ent.eventDate = document.getElementById('qaEntDate').value || ent.eventDate;
+            const checked = document.querySelector('input[name="qaEntCat"]:checked');
+            if (checked) ent.category = checked.value;
+          }
+        });
+
+        q.push({
+          id: 'ent_counterparty',
+          title: '相手先の会社名・氏名・人数を教えてください',
+          subtitle: '接待・贈答の対象となるお取引先情報を入力してください。',
+          render: () => `
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">相手先 会社名</label>
+                <input id="qaEntCo" type="text" value="${escapeHtml(ent.counterpartyCompany)}" placeholder="例：〇〇商事株式会社" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="sm:col-span-2">
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">部署・役職・氏名</label>
+                  <input id="qaEntCpNames" type="text" value="${escapeHtml(ent.counterpartyPersons)}" placeholder="例：営業部長 佐藤様、鈴木様" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">先方人数（名）</label>
+                  <input id="qaEntCpCount" type="number" inputmode="numeric" min="1" value="${ent.counterpartyCount || 1}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                </div>
+              </div>
+            </div>
+          `,
+          save: () => {
+            ent.counterpartyCompany = document.getElementById('qaEntCo').value.trim();
+            ent.counterpartyPersons = document.getElementById('qaEntCpNames').value.trim();
+            ent.counterpartyCount = Math.max(0, Number(document.getElementById('qaEntCpCount').value) || 0);
+          }
+        });
+
+        q.push({
+          id: 'ent_our_side',
+          title: '自社の参加者氏名と人数を教えてください',
+          subtitle: '1人あたりの飲食単価計算にも使用されます（贈答のみで同席者なしの場合は0名でも可）。',
+          render: () => `
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold text-slate-600 mb-1">自社参加者 氏名</label>
+                <input id="qaEntOurNames" type="text" value="${escapeHtml(ent.ourPersons || formState.common.name)}" placeholder="例：山田 太郎、高橋 次郎" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">自社人数（名）</label>
+                <input id="qaEntOurCount" type="number" inputmode="numeric" min="0" value="${ent.ourCount}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              </div>
+            </div>
+          `,
+          save: () => {
+            ent.ourPersons = document.getElementById('qaEntOurNames').value.trim();
+            ent.ourCount = Math.max(0, Number(document.getElementById('qaEntOurCount').value) || 0);
+          }
+        });
+
+        q.push({
+          id: 'ent_purpose_store',
+          title: '目的・内容と利用店舗を確認してください',
+          subtitle: 'レシートから店舗名・実績金額を反映しています。',
+          render: () => `
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">目的・内容</label>
+                <input id="qaEntPurpose" type="text" value="${escapeHtml(ent.purpose)}" placeholder="例：次期プロジェクト推進に向けた情報交換・懇親" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                <div class="flex flex-wrap gap-1.5 mt-2">
+                  ${['情報交換・懇親会', '新規取引に関する商談会食', '年末・季節のご挨拶手土産', 'プロジェクト完遂慰労・懇親'].map(chip => `
+                    <button type="button" onclick="setInputValue('qaEntPurpose', '${chip}')" class="text-xs px-2.5 py-1 rounded-full bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700">${chip}</button>
+                  `).join('')}
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">利用店舗・購入先</label>
+                  <input id="qaEntStore" type="text" value="${escapeHtml(ent.storeName)}" placeholder="店舗名・百貨店名など" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">実績金額（税込・円）</label>
+                  <input id="qaEntActual" type="number" inputmode="numeric" value="${ent.actualAmount || ''}" placeholder="0" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                </div>
+              </div>
+            </div>
+          `,
+          save: () => {
+            ent.purpose = document.getElementById('qaEntPurpose').value.trim();
+            ent.storeName = document.getElementById('qaEntStore').value.trim();
+            ent.actualAmount = Math.max(0, Number(document.getElementById('qaEntActual').value) || 0);
+          }
+        });
+
+        q.push({
+          id: 'ent_planned',
+          title: '事前申請時の「予定金額」はありますか？',
+          subtitle: '事後報告のみで予定金額欄が空欄でよい場合は「事後報告のみ」を押してください。',
+          render: () => `
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">予定金額（申請時・円）</label>
+                <input id="qaEntPlanned" type="number" inputmode="numeric" min="0" step="1000" value="${ent.plannedAmount || ''}" placeholder="空欄（0）でも可" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-base" />
+              </div>
+              <button type="button" onclick="setInputValue('qaEntPlanned', '0'); submitCurrentQuestion();" class="text-xs px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700">
+                事後報告のみ（予定金額なしで完了）
+              </button>
+            </div>
+          `,
+          save: () => {
+            ent.plannedAmount = Math.max(0, Number(document.getElementById('qaEntPlanned').value) || 0);
+          }
+        });
+      }
+
+      return q;
+    }
+
+    // Helper functions inside Q&A inputs
+    function setInputValue(id, val) {
+      const el = document.getElementById(id);
+      if (el) el.value = val;
+    }
+
+    function appendChipValue(id, val) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.value = el.value ? `${el.value} ${val}` : val;
+    }
+
+    function autoRecalcBtNightsInQA() {
+      const s = document.getElementById('qaBtStart')?.value;
+      const e = document.getElementById('qaBtEnd')?.value;
+      if (s && e) {
+        const diff = calcDayDiff(s, e);
+        const nEl = document.getElementById('qaBtNights');
+        const dEl = document.getElementById('qaBtDays');
+        if (nEl) nEl.value = diff;
+        if (dEl) dEl.value = diff + 1;
+      }
+    }
+
+    function renderCurrentQuestion() {
+      if (qaIndex < 0) qaIndex = 0;
+      if (qaIndex >= qaQuestions.length) {
+        finishQAAndGoPreview();
+        return;
+      }
+
+      const q = qaQuestions[qaIndex];
+      const total = qaQuestions.length;
+      const pct = Math.round(((qaIndex + 1) / total) * 100);
+
+      document.getElementById('qaStepCounter').textContent = `質問 ${qaIndex + 1} / ${total}`;
+      document.getElementById('qaProgressFill').style.width = `${pct}%`;
+      document.getElementById('btnQANextLabel').textContent = qaIndex === total - 1 ? '完了してプレビューへ' : '次へ';
+
+      const container = document.getElementById('qaCardContent');
+      container.innerHTML = `
+        <div class="animate-fade-up">
+          <h3 class="text-lg sm:text-xl font-bold text-slate-900 leading-snug">${escapeHtml(q.title)}</h3>
+          <p class="text-xs sm:text-sm text-slate-500 mt-1 mb-5">${escapeHtml(q.subtitle || '')}</p>
+          ${q.render()}
+        </div>
+      `;
+
+      // Bind Enter key on single text inputs for snappy one-by-one flow
+      const firstInput = container.querySelector('input[type="text"], input[type="number"]');
+      if (firstInput) {
+        firstInput.focus();
+        firstInput.addEventListener('keydown', e => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            submitCurrentQuestion();
+          }
+        });
+      }
+    }
+
+    function submitCurrentQuestion() {
+      const q = qaQuestions[qaIndex];
+      if (q && typeof q.save === 'function') {
+        q.save();
+      }
+      qaIndex++;
+      if (qaIndex >= qaQuestions.length) {
+        finishQAAndGoPreview();
+      } else {
+        renderCurrentQuestion();
+      }
+    }
+
+    function skipCurrentQuestion() {
+      qaIndex++;
+      if (qaIndex >= qaQuestions.length) {
+        finishQAAndGoPreview();
+      } else {
+        renderCurrentQuestion();
+      }
+    }
+
+    function prevQuestion() {
+      if (qaIndex === 0) {
+        goToStep('capture');
+        return;
+      }
+      qaIndex--;
+      renderCurrentQuestion();
+    }
+
+    function finishQAAndGoPreview() {
+      goToStep('preview');
+    }
+
+    // ============================================================================
+    // 7. INTERACTIVE PAPER FORM PREVIEW & INLINE EDITING
+    // ============================================================================
+    function formatJapaneseDateObj(isoStr) {
+      if (!isoStr || !isoStr.includes('-')) return { y: '', m: '', d: '', dow: '' };
+      const [y, m, d] = isoStr.split('-');
+      const dateObj = new Date(`${isoStr}T00:00:00`);
+      const dows = ['日', '月', '火', '水', '木', '金', '土'];
+      const dow = isNaN(dateObj) ? '' : dows[dateObj.getDay()];
+      return { y, m: String(Number(m)), d: String(Number(d)), dow };
+    }
+
+    function renderCommonPaperHeader(titleText) {
+      return `
+        <div class="mb-4">
+          <h2 class="text-2xl font-bold text-center tracking-[0.25em] text-slate-900 mb-3">${escapeHtml(titleText)}</h2>
+          <div class="flex justify-end items-center gap-2 text-xs text-slate-700 mb-3">
+            <span>申請日：</span>
+            <input type="date" value="${escapeHtml(formState.common.applyDate)}" onchange="formState.common.applyDate = this.value" class="border border-slate-300 rounded px-2 py-0.5 text-xs" />
+          </div>
+          <div class="flex justify-between items-end gap-6">
+            <!-- Left: Department & Name with Seal -->
+            <div class="w-72 space-y-2 text-sm">
+              <div class="flex items-center border-b border-slate-700 pb-1">
+                <span class="w-14 font-semibold text-slate-700 shrink-0">所属</span>
+                <input type="text" value="${escapeHtml(formState.common.department)}" placeholder="部署名を入力" onchange="saveUserProfile(this.value, formState.common.name)" class="cell-input font-medium" />
+              </div>
+              <div class="flex items-center border-b border-slate-700 pb-1">
+                <span class="w-14 font-semibold text-slate-700 shrink-0">氏名</span>
+                <input type="text" value="${escapeHtml(formState.common.name)}" placeholder="氏名を入力" onchange="saveUserProfile(formState.common.department, this.value)" class="cell-input font-medium" />
+                <span class="text-slate-600 font-serif pl-2 shrink-0">㊞</span>
+              </div>
+            </div>
+
+            <!-- Right: Approval Stamp Boxes (承認 / 確認 / 担当) -->
+            <table class="border-collapse">
+              <thead>
+                <tr>
+                  <th class="stamp-header">承認</th>
+                  <th class="stamp-header">確認</th>
+                  <th class="stamp-header">担当</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="stamp-box"></td>
+                  <td class="stamp-box"></td>
+                  <td class="stamp-box"></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPaperPreview() {
+      const container = document.getElementById('paperPreviewContainer');
+      if (selectedFormType === 'business_trip') {
+        container.innerHTML = renderBusinessTripPreviewHTML();
+      } else if (selectedFormType === 'transport') {
+        container.innerHTML = renderTransportPreviewHTML();
+      } else {
+        container.innerHTML = renderEntertainmentPreviewHTML();
+      }
+      renderIcons();
+    }
+
+    // --- Preview 1: 出張経費明細書 ---
+    function renderBusinessTripPreviewHTML() {
+      const bt = formState.business_trip;
+      // Ensure minimum 8 display rows in preview just like paper form
+      while (bt.transportRows.length < 8) {
+        bt.transportRows.push({ date: '', provider: '', route: '', transportFee: 0, lodgingFee: 0, remarks: '' });
+      }
+      while (bt.otherRows.length < 2) {
+        bt.otherRows.push({ item: '', unitPrice: 0, qty: 0, amount: 0, remarks: '' });
+      }
+
+      const sumTrans = bt.transportRows.reduce((a, r) => a + (Number(r.transportFee) || 0), 0);
+      const sumLodge = bt.transportRows.reduce((a, r) => a + (Number(r.lodgingFee) || 0), 0);
+      const perDiemAmt = (Number(bt.perDiemUnit) || 0) * (Number(bt.perDiemDays) || 0);
+      const sumOtherItems = bt.otherRows.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+      const sumAllowanceTotal = perDiemAmt + sumOtherItems;
+      const grandTotal = sumTrans + sumLodge + sumAllowanceTotal;
+      const netSettlement = grandTotal - (Number(bt.advancePayment) || 0);
+
+      return `
+        ${renderCommonPaperHeader('出張経費明細書')}
+        <p class="text-xs text-slate-700 mb-3">下記の通り出張経費の精算をいたします。</p>
+
+        <!-- 出張概要 -->
+        <table class="form-table mb-5">
+          <tbody>
+            <tr>
+              <th class="w-28 text-center">期　間</th>
+              <td>
+                <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+                  <input type="date" value="${escapeHtml(bt.startDate)}" onchange="updateBtDates('startDate', this.value)" class="border border-slate-300 rounded px-2 py-0.5" />
+                  <span>～</span>
+                  <input type="date" value="${escapeHtml(bt.endDate)}" onchange="updateBtDates('endDate', this.value)" class="border border-slate-300 rounded px-2 py-0.5" />
+                  <span class="ml-2">（</span>
+                  <input type="number" inputmode="numeric" min="0" value="${bt.nights}" onchange="formState.business_trip.nights = Number(this.value)||0; renderPaperPreview();" class="w-12 text-center border border-slate-300 rounded px-1 py-0.5" />
+                  <span>泊</span>
+                  <input type="number" inputmode="numeric" min="1" value="${bt.days}" onchange="formState.business_trip.days = Number(this.value)||1; renderPaperPreview();" class="w-12 text-center border border-slate-300 rounded px-1 py-0.5" />
+                  <span>日 ）</span>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <th class="text-center">出張先</th>
+              <td><input type="text" value="${escapeHtml(bt.destination)}" placeholder="出張先を入力" onchange="formState.business_trip.destination = this.value" class="cell-input" /></td>
+            </tr>
+            <tr>
+              <th class="text-center">目　的</th>
+              <td><input type="text" value="${escapeHtml(bt.purpose)}" placeholder="出張目的を入力" onchange="formState.business_trip.purpose = this.value" class="cell-input" /></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- 交通費・宿泊費 -->
+        <div class="flex items-center justify-between mb-1.5">
+          <h3 class="text-xs font-bold text-slate-800">■ 交通費・宿泊費</h3>
+          <button onclick="addBtTransportRow()" class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1">
+            <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> 行を追加
+          </button>
+        </div>
+        <table class="form-table mb-5">
+          <thead>
+            <tr>
+              <th class="w-16 text-center">月/日</th>
+              <th class="w-28 text-center">利用機関</th>
+              <th class="text-center">区間・宿泊先</th>
+              <th class="w-28 text-center">交通費</th>
+              <th class="w-28 text-center">宿泊費</th>
+              <th class="w-36 text-center">備考</th>
+              <th class="w-8 text-center"></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${bt.transportRows.map((row, i) => `
+              <tr>
+                <td><input type="text" value="${escapeHtml(row.date)}" placeholder="MM/DD" onchange="formState.business_trip.transportRows[${i}].date = this.value" class="cell-input text-center" /></td>
+                <td><input type="text" value="${escapeHtml(row.provider)}" onchange="formState.business_trip.transportRows[${i}].provider = this.value" class="cell-input text-center" /></td>
+                <td><input type="text" value="${escapeHtml(row.route)}" onchange="formState.business_trip.transportRows[${i}].route = this.value" class="cell-input" /></td>
+                <td><input type="number" inputmode="numeric" value="${row.transportFee || ''}" placeholder="0" onchange="formState.business_trip.transportRows[${i}].transportFee = Number(this.value)||0; renderPaperPreview();" class="cell-input text-right" /></td>
+                <td><input type="number" inputmode="numeric" value="${row.lodgingFee || ''}" placeholder="0" onchange="formState.business_trip.transportRows[${i}].lodgingFee = Number(this.value)||0; renderPaperPreview();" class="cell-input text-right" /></td>
+                <td><input type="text" value="${escapeHtml(row.remarks)}" onchange="formState.business_trip.transportRows[${i}].remarks = this.value" class="cell-input text-xs" /></td>
+                <td class="text-center">
+                  <button onclick="deleteBtTransportRow(${i})" title="行を削除" class="text-slate-300 hover:text-rose-500">×</button>
+                </td>
+              </tr>
+            `).join('')}
+            <tr class="bg-slate-50 font-bold">
+              <td colspan="3" class="text-center">小　計</td>
+              <td class="text-right">¥${sumTrans.toLocaleString()}</td>
+              <td class="text-right">¥${sumLodge.toLocaleString()}</td>
+              <td colspan="2"></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- 日当・その他経費 -->
+        <div class="flex items-center justify-between mb-1.5">
+          <h3 class="text-xs font-bold text-slate-800">■ 日当・その他経費</h3>
+          <button onclick="addBtOtherRow()" class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1">
+            <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> その他行を追加
+          </button>
+        </div>
+        <table class="form-table mb-5">
+          <thead>
+            <tr>
+              <th class="text-center">項目</th>
+              <th class="w-28 text-center">単価</th>
+              <th class="w-24 text-center">日数・数量</th>
+              <th class="w-28 text-center">金額</th>
+              <th class="w-44 text-center">備考</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-medium px-3">日当</td>
+              <td><input type="number" inputmode="numeric" value="${bt.perDiemUnit || ''}" placeholder="0" onchange="formState.business_trip.perDiemUnit = Number(this.value)||0; renderPaperPreview();" class="cell-input text-right" /></td>
+              <td><input type="number" inputmode="numeric" value="${bt.perDiemDays || ''}" placeholder="0" onchange="formState.business_trip.perDiemDays = Number(this.value)||0; renderPaperPreview();" class="cell-input text-center" /></td>
+              <td class="text-right font-medium">¥${perDiemAmt.toLocaleString()}</td>
+              <td><span class="text-xs text-slate-400">単価×日数で自動計算</span></td>
+            </tr>
+            ${bt.otherRows.map((orow, i) => `
+              <tr>
+                <td><input type="text" value="${escapeHtml(orow.item)}" placeholder="その他項目名" onchange="formState.business_trip.otherRows[${i}].item = this.value" class="cell-input" /></td>
+                <td><input type="number" inputmode="numeric" value="${orow.unitPrice || ''}" placeholder="0" onchange="updateBtOtherRow(${i}, 'unitPrice', this.value)" class="cell-input text-right" /></td>
+                <td><input type="number" inputmode="numeric" value="${orow.qty || ''}" placeholder="0" onchange="updateBtOtherRow(${i}, 'qty', this.value)" class="cell-input text-center" /></td>
+                <td><input type="number" inputmode="numeric" value="${orow.amount || ''}" placeholder="0" onchange="formState.business_trip.otherRows[${i}].amount = Number(this.value)||0; renderPaperPreview();" class="cell-input text-right" /></td>
+                <td><input type="text" value="${escapeHtml(orow.remarks)}" onchange="formState.business_trip.otherRows[${i}].remarks = this.value" class="cell-input text-xs" /></td>
+              </tr>
+            `).join('')}
+            <tr class="bg-slate-50 font-bold">
+              <td colspan="3" class="text-center">小　計</td>
+              <td class="text-right">¥${sumAllowanceTotal.toLocaleString()}</td>
+              <td></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- 精算合計 -->
+        <h3 class="text-xs font-bold text-slate-800 mb-1.5">■ 精算合計</h3>
+        <table class="form-table w-full sm:w-2/3 mb-4">
+          <tbody>
+            <tr>
+              <th class="text-left w-72">経費合計（交通費＋宿泊費＋日当・その他）</th>
+              <td class="text-right font-bold">¥${grandTotal.toLocaleString()}</td>
+            </tr>
+            <tr>
+              <th class="text-left">仮払金額</th>
+              <td>
+                <input type="number" inputmode="numeric" value="${bt.advancePayment || ''}" placeholder="0" onchange="formState.business_trip.advancePayment = Number(this.value)||0; renderPaperPreview();" class="cell-input text-right font-semibold" />
+              </td>
+            </tr>
+            <tr class="bg-indigo-50/50">
+              <th class="text-left font-bold text-slate-900">差引精算額（経費合計 － 仮払金額）</th>
+              <td class="text-right text-base font-bold ${netSettlement < 0 ? 'text-rose-600' : 'text-slate-900'}">¥${netSettlement.toLocaleString()}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="text-[11px] text-slate-500 space-y-0.5">
+          <p>※領収書は裏面に貼り付けるか、別紙（A4用紙）に貼り付けて添付してください。</p>
+          <p>※差引精算額がプラスの場合は会社より支給、マイナスの場合は会社へ返金となります。</p>
+        </div>
+      `;
+    }
+
+    function updateBtDates(field, val) {
+      formState.business_trip[field] = val;
+      const diff = calcDayDiff(formState.business_trip.startDate, formState.business_trip.endDate);
+      formState.business_trip.nights = diff;
+      formState.business_trip.days = diff + 1;
+      renderPaperPreview();
+    }
+
+    function addBtTransportRow() {
+      formState.business_trip.transportRows.push({ date: '', provider: '', route: '', transportFee: 0, lodgingFee: 0, remarks: '' });
+      renderPaperPreview();
+    }
+
+    function deleteBtTransportRow(idx) {
+      formState.business_trip.transportRows.splice(idx, 1);
+      renderPaperPreview();
+    }
+
+    function addBtOtherRow() {
+      formState.business_trip.otherRows.push({ item: '', unitPrice: 0, qty: 1, amount: 0, remarks: '' });
+      renderPaperPreview();
+    }
+
+    function updateBtOtherRow(idx, key, val) {
+      const r = formState.business_trip.otherRows[idx];
+      r[key] = Number(val) || 0;
+      if (r.unitPrice && r.qty) {
+        r.amount = r.unitPrice * r.qty;
+      }
+      renderPaperPreview();
+    }
+
+    // --- Preview 2: 交通費出金伝票 ---
+    function renderTransportPreviewHTML() {
+      const tr = formState.transport;
+      while (tr.rows.length < 12) {
+        tr.rows.push({ date: '', visit: '', provider: '', departure: '', arrival: '', tripType: '', amount: 0, remarks: '' });
+      }
+      const total = tr.rows.reduce((acc, r) => acc + (Number(r.amount) || 0), 0);
+
+      return `
+        ${renderCommonPaperHeader('交通費出金伝票')}
+        <div class="flex items-center justify-between mb-2">
+          <p class="text-xs text-slate-700">下記の通り交通費の精算をいたします。</p>
+          <button onclick="addTransportSlipRow()" class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1">
+            <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> 明細行を追加
+          </button>
+        </div>
+
+        <table class="form-table mb-4">
+          <thead>
+            <tr>
+              <th class="w-16 text-center">月/日</th>
+              <th class="text-center">訪問先・用件</th>
+              <th class="w-24 text-center">利用機関</th>
+              <th class="w-28 text-center">出発</th>
+              <th class="w-7 text-center">～</th>
+              <th class="w-28 text-center">到着</th>
+              <th class="w-16 text-center">片/往</th>
+              <th class="w-24 text-center">金額</th>
+              <th class="w-28 text-center">備考</th>
+              <th class="w-7 text-center"></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tr.rows.map((row, i) => `
+              <tr>
+                <td><input type="text" value="${escapeHtml(row.date)}" placeholder="MM/DD" onchange="formState.transport.rows[${i}].date = this.value" class="cell-input text-center" /></td>
+                <td><input type="text" value="${escapeHtml(row.visit)}" onchange="formState.transport.rows[${i}].visit = this.value" class="cell-input" /></td>
+                <td><input type="text" value="${escapeHtml(row.provider)}" onchange="formState.transport.rows[${i}].provider = this.value" class="cell-input text-center" /></td>
+                <td><input type="text" value="${escapeHtml(row.departure)}" onchange="formState.transport.rows[${i}].departure = this.value" class="cell-input text-center" /></td>
+                <td class="text-center text-slate-400">～</td>
+                <td><input type="text" value="${escapeHtml(row.arrival)}" onchange="formState.transport.rows[${i}].arrival = this.value" class="cell-input text-center" /></td>
+                <td>
+                  <select onchange="formState.transport.rows[${i}].tripType = this.value" class="cell-input text-center bg-transparent">
+                    <option value="" ${!row.tripType ? 'selected' : ''}></option>
+                    <option value="片" ${row.tripType === '片' ? 'selected' : ''}>片</option>
+                    <option value="往" ${row.tripType === '往' ? 'selected' : ''}>往</option>
+                  </select>
+                </td>
+                <td><input type="number" inputmode="numeric" value="${row.amount || ''}" placeholder="" onchange="formState.transport.rows[${i}].amount = Number(this.value)||0; renderPaperPreview();" class="cell-input text-right" /></td>
+                <td><input type="text" value="${escapeHtml(row.remarks)}" onchange="formState.transport.rows[${i}].remarks = this.value" class="cell-input text-xs" /></td>
+                <td class="text-center">
+                  <button onclick="deleteTransportSlipRow(${i})" class="text-slate-300 hover:text-rose-500">×</button>
+                </td>
+              </tr>
+            `).join('')}
+            <tr class="bg-slate-50 font-bold">
+              <td colspan="7" class="text-center">合　計</td>
+              <td class="text-right text-base">¥${total.toLocaleString()}</td>
+              <td colspan="2"></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="text-[11px] text-slate-500 space-y-0.5">
+          <p>※「片/往」欄には片道の場合は「片」、往復の場合は「往」を選択してください。</p>
+          <p>※領収書がある場合は裏面に貼り付けるか別紙で添付してください（近距離の切符・ICカード利用時は不要）。</p>
+        </div>
+      `;
+    }
+
+    function addTransportSlipRow() {
+      formState.transport.rows.push({ date: '', visit: '', provider: '', departure: '', arrival: '', tripType: '片', amount: 0, remarks: '' });
+      renderPaperPreview();
+    }
+
+    function deleteTransportSlipRow(idx) {
+      formState.transport.rows.splice(idx, 1);
+      renderPaperPreview();
+    }
+
+    // --- Preview 3: 交際費申請・報告書 ---
+    function renderEntertainmentPreviewHTML() {
+      const ent = formState.entertainment;
+      const totalPeople = (Number(ent.counterpartyCount) || 0) + (Number(ent.ourCount) || 0);
+      const perPerson = totalPeople > 0 && ent.actualAmount > 0 ? Math.round(ent.actualAmount / totalPeople) : 0;
+      const categories = ['飲食（接待）', '贈答（中元・歳暮・手土産）', '慶弔', 'ゴルフ・その他'];
+
+      return `
+        ${renderCommonPaperHeader('交際費申請・報告書')}
+        <p class="text-xs text-slate-700 mb-3">下記の通り交際費の申請・報告をいたします。</p>
+
+        <table class="form-table mb-4">
+          <tbody>
+            <tr>
+              <th class="w-36 text-center">実施日</th>
+              <td colspan="3">
+                <input type="date" value="${escapeHtml(ent.eventDate)}" onchange="formState.entertainment.eventDate = this.value" class="border border-slate-300 rounded px-2.5 py-1 text-sm" />
+              </td>
+            </tr>
+            <tr>
+              <th class="text-center">種　別</th>
+              <td colspan="3">
+                <div class="flex flex-wrap items-center gap-4 py-1">
+                  ${categories.map(cat => `
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer text-xs sm:text-sm">
+                      <input type="radio" name="previewEntCat" value="${cat}" ${ent.category === cat ? 'checked' : ''} onchange="formState.entertainment.category = this.value; renderPaperPreview();" />
+                      <span>${cat}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <th class="text-center">相手先 会社名</th>
+              <td colspan="3">
+                <input type="text" value="${escapeHtml(ent.counterpartyCompany)}" placeholder="相手先会社名" onchange="formState.entertainment.counterpartyCompany = this.value" class="cell-input" />
+              </td>
+            </tr>
+            <tr>
+              <th class="text-center">相手先 部署・氏名</th>
+              <td>
+                <input type="text" value="${escapeHtml(ent.counterpartyPersons)}" placeholder="部署・役職・氏名" onchange="formState.entertainment.counterpartyPersons = this.value" class="cell-input" />
+              </td>
+              <th class="w-28 text-center">先方人数</th>
+              <td class="w-32">
+                <div class="flex items-center gap-1">
+                  <input type="number" inputmode="numeric" min="0" value="${ent.counterpartyCount}" onchange="formState.entertainment.counterpartyCount = Number(this.value)||0; renderPaperPreview();" class="cell-input text-center" />
+                  <span>名</span>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <th class="text-center">自社参加者</th>
+              <td>
+                <input type="text" value="${escapeHtml(ent.ourPersons)}" placeholder="自社参加者氏名" onchange="formState.entertainment.ourPersons = this.value" class="cell-input" />
+              </td>
+              <th class="text-center">自社 / 合計人数</th>
+              <td>
+                <div class="flex items-center justify-between gap-1 text-xs">
+                  <input type="number" inputmode="numeric" min="0" value="${ent.ourCount}" onchange="formState.entertainment.ourCount = Number(this.value)||0; renderPaperPreview();" class="w-12 border border-slate-300 rounded text-center py-0.5" />
+                  <span>名（計 <strong>${totalPeople}</strong> 名）</span>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <th class="text-center">目的・内容</th>
+              <td colspan="3">
+                <textarea rows="2" onchange="formState.entertainment.purpose = this.value" placeholder="接待・贈答の目的や具体的な内容" class="cell-input resize-y">${escapeHtml(ent.purpose)}</textarea>
+              </td>
+            </tr>
+            <tr>
+              <th class="text-center">利用店舗・購入先</th>
+              <td>
+                <input type="text" value="${escapeHtml(ent.storeName)}" placeholder="店舗名・購入先名" onchange="formState.entertainment.storeName = this.value" class="cell-input" />
+              </td>
+              <th class="text-center">登録番号等</th>
+              <td>
+                <input type="text" value="${escapeHtml(ent.invoiceStatus)}" placeholder="T123... / 有・無" onchange="formState.entertainment.invoiceStatus = this.value" class="cell-input text-xs" />
+              </td>
+            </tr>
+            <tr>
+              <th class="text-center">予定金額（申請時）</th>
+              <td>
+                <div class="flex items-center gap-1">
+                  <span class="text-slate-500">¥</span>
+                  <input type="number" inputmode="numeric" value="${ent.plannedAmount || ''}" placeholder="事前申請時に入力" onchange="formState.entertainment.plannedAmount = Number(this.value)||0; renderPaperPreview();" class="cell-input text-right" />
+                </div>
+              </td>
+              <td colspan="2" class="text-xs text-slate-400">※事前申請時に記入（事後報告のみの場合は空欄可）</td>
+            </tr>
+            <tr class="bg-amber-50/40">
+              <th class="text-center font-bold">実績金額（報告時）</th>
+              <td>
+                <div class="flex items-center gap-1 font-bold">
+                  <span>¥</span>
+                  <input type="number" inputmode="numeric" value="${ent.actualAmount || ''}" placeholder="0" onchange="formState.entertainment.actualAmount = Number(this.value)||0; renderPaperPreview();" class="cell-input text-right text-base font-bold" />
+                </div>
+              </td>
+              <th class="text-center">1人あたり金額</th>
+              <td class="text-right font-semibold">
+                ${perPerson > 0 ? `¥${perPerson.toLocaleString()} /人` : '―'}
+              </td>
+            </tr>
+            <tr>
+              <th class="text-center">備　考</th>
+              <td colspan="3">
+                <textarea rows="2" onchange="formState.entertainment.remarks = this.value" placeholder="複数レシートの内訳や特記事項など" class="cell-input resize-y text-xs">${escapeHtml(ent.remarks)}</textarea>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        ${ent.category === '飲食（接待）' && perPerson > 0 ? `
+        <div class="mb-3 rounded-lg px-3 py-2 text-xs ${perPerson <= 10000 ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'}">
+          ${perPerson <= 10000
+            ? `1人あたり ${yen(perPerson)}。社外の方との飲食で1人あたり10,000円以下なら、税務上「交際費」から除外できる場合があります（2024年4月以降の支出。税込・税抜の判定は自社の経理方式に従います）。区分は経理担当へご確認ください。`
+            : `1人あたり ${yen(perPerson)}。1人あたり10,000円を超えるため、税務上は交際費として扱われます。`}
+        </div>` : ''}
+
+        <div class="text-[11px] text-slate-500 space-y-0.5">
+          <p>※事前申請時は「予定金額」を記入し、実施後に「実績金額」と領収書を添えて報告してください。</p>
+          <p>※飲食の場合は参加者全員の氏名・人数およびインボイス登録番号の有無を確認してください。</p>
+        </div>
+      `;
+    }
+
+    // ============================================================================
+    // 8. EXCEL (.xlsx) GENERATOR WITH ORIGINAL FORM LAYOUT & FORMULAS
+    // ============================================================================
+    const FONT_NAME = '游ゴシック';
+    const BORDER_THIN = {
+      top: { style: 'thin', color: { argb: 'FF334155' } },
+      left: { style: 'thin', color: { argb: 'FF334155' } },
+      bottom: { style: 'thin', color: { argb: 'FF334155' } },
+      right: { style: 'thin', color: { argb: 'FF334155' } }
+    };
+    const FILL_HEADER = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FFF1F5F9' }
+    };
+    const FILL_SUBTOTAL = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FFF8FAFC' }
+    };
+    const FILL_HIGHLIGHT = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FFEEF2FF' }
+    };
+
+    function applyRangeBorder(sheet, r1, c1, r2, c2, borderObj = BORDER_THIN) {
+      for (let r = r1; r <= r2; r++) {
+        for (let c = c1; c <= c2; c++) {
+          sheet.getCell(r, c).border = borderObj;
+        }
+      }
+    }
+
+    function applyA4PageSetup(sheet) {
+      sheet.pageSetup = {
+        paperSize: 9, // A4
+        orientation: 'portrait',
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 1,
+        horizontalCentered: true,
+        margins: {
+          left: 0.45,
+          right: 0.45,
+          top: 0.5,
+          bottom: 0.5,
+          header: 0.25,
+          footer: 0.25
+        }
+      };
+    }
+
+    function formatJPDateText(isoStr) {
+      const { y, m, d } = formatJapaneseDateObj(isoStr);
+      if (!y) return '　　　　年　　月　　日';
+      return `${y}年 ${m}月 ${d}日`;
+    }
+
+    // Build Sheet 1: 出張経費明細書
+    function buildSheetBusinessTrip(workbook) {
+      const sheet = workbook.addWorksheet('出張経費明細書');
+      applyA4PageSetup(sheet);
+      sheet.views = [{ showGridLines: true }];
+
+      // 8 columns: A..H (F, G, H double as 3 square stamp boxes)
+      sheet.columns = [
+        { width: 10 },  // A: 月/日
+        { width: 15 },  // B: 利用機関
+        { width: 28 },  // C: 区間・宿泊先
+        { width: 13 },  // D: 交通費
+        { width: 13 },  // E: 宿泊費
+        { width: 8.5 }, // F: 承認 / 備考1
+        { width: 8.5 }, // G: 確認 / 備考2
+        { width: 8.5 }  // H: 担当 / 備考3
+      ];
+
+      const bt = formState.business_trip;
+      const cm = formState.common;
+
+      // Title
+      sheet.getRow(2).height = 30;
+      sheet.mergeCells('A2:H2');
+      const titleCell = sheet.getCell('A2');
+      titleCell.value = '出 張 経 費 明 細 書';
+      titleCell.font = { name: FONT_NAME, size: 16, bold: true };
+      titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+      // Apply Date
+      sheet.getRow(3).height = 20;
+      sheet.mergeCells('E3:H3');
+      const dateCell = sheet.getCell('E3');
+      dateCell.value = `申請日：${formatJPDateText(cm.applyDate)}`;
+      dateCell.font = { name: FONT_NAME, size: 10 };
+      dateCell.alignment = { horizontal: 'right', vertical: 'middle' };
+
+      // Stamp Boxes (F4:H6)
+      sheet.getRow(4).height = 18;
+      ['承認', '確認', '担当'].forEach((label, idx) => {
+        const cell = sheet.getCell(4, 6 + idx);
+        cell.value = label;
+        cell.font = { name: FONT_NAME, size: 9, bold: true };
+        cell.fill = FILL_HEADER;
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.border = BORDER_THIN;
+      });
+
+      sheet.getRow(5).height = 24;
+      sheet.getRow(6).height = 24;
+      for (let col = 6; col <= 8; col++) {
+        sheet.mergeCells(5, col, 6, col);
+        applyRangeBorder(sheet, 5, col, 6, col);
+      }
+
+      // Applicant Department & Name (Left side rows 5-6)
+      sheet.getCell('A5').value = '所属';
+      sheet.getCell('A5').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell('A5').alignment = { vertical: 'bottom' };
+      sheet.mergeCells('B5:D5');
+      sheet.getCell('B5').value = cm.department || '';
+      sheet.getCell('B5').font = { name: FONT_NAME, size: 10.5 };
+      sheet.getCell('B5').alignment = { vertical: 'bottom' };
+      for (let c = 1; c <= 4; c++) sheet.getCell(5, c).border = { bottom: { style: 'thin', color: { argb: 'FF334155' } } };
+
+      sheet.getCell('A6').value = '氏名';
+      sheet.getCell('A6').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell('A6').alignment = { vertical: 'bottom' };
+      sheet.mergeCells('B6:C6');
+      sheet.getCell('B6').value = cm.name || '';
+      sheet.getCell('B6').font = { name: FONT_NAME, size: 10.5 };
+      sheet.getCell('B6').alignment = { vertical: 'bottom' };
+      sheet.getCell('D6').value = '㊞';
+      sheet.getCell('D6').font = { name: FONT_NAME, size: 10 };
+      sheet.getCell('D6').alignment = { horizontal: 'right', vertical: 'bottom' };
+      for (let c = 1; c <= 4; c++) sheet.getCell(6, c).border = { bottom: { style: 'thin', color: { argb: 'FF334155' } } };
+
+      // Intro text
+      sheet.getRow(8).height = 20;
+      sheet.mergeCells('A8:H8');
+      sheet.getCell('A8').value = '下記の通り出張経費の精算をいたします。';
+      sheet.getCell('A8').font = { name: FONT_NAME, size: 10 };
+      sheet.getCell('A8').alignment = { vertical: 'middle' };
+
+      // Summary Table (Rows 9..11)
+      const periodStr = `${formatJPDateText(bt.startDate)} ～ ${formatJPDateText(bt.endDate)} （ ${bt.nights || 0}泊 ${bt.days || 1}日 ）`;
+      const summaryItems = [
+        ['期　間', periodStr],
+        ['出張先', bt.destination || ''],
+        ['目　的', bt.purpose || '']
+      ];
+      summaryItems.forEach((pair, idx) => {
+        const r = 9 + idx;
+        sheet.getRow(r).height = 22;
+        sheet.getCell(r, 1).value = pair[0];
+        sheet.getCell(r, 1).font = { name: FONT_NAME, size: 10, bold: true };
+        sheet.getCell(r, 1).fill = FILL_HEADER;
+        sheet.getCell(r, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+        sheet.mergeCells(r, 2, r, 8);
+        sheet.getCell(r, 2).value = pair[1];
+        sheet.getCell(r, 2).font = { name: FONT_NAME, size: 10 };
+        sheet.getCell(r, 2).alignment = { horizontal: 'left', vertical: 'middle' };
+        applyRangeBorder(sheet, r, 1, r, 8);
+      });
+
+      // Section 1: 交通費・宿泊費
+      sheet.getRow(13).height = 20;
+      sheet.mergeCells('A13:H13');
+      sheet.getCell('A13').value = '■ 交通費・宿泊費';
+      sheet.getCell('A13').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell('A13').alignment = { vertical: 'bottom' };
+
+      // Table Header Row 14
+      sheet.getRow(14).height = 22;
+      const tHeaders = [
+        { col: 1, text: '月/日' },
+        { col: 2, text: '利用機関' },
+        { col: 3, text: '区間・宿泊先' },
+        { col: 4, text: '交通費' },
+        { col: 5, text: '宿泊費' }
+      ];
+      tHeaders.forEach(h => {
+        const c = sheet.getCell(14, h.col);
+        c.value = h.text;
+        c.font = { name: FONT_NAME, size: 9.5, bold: true };
+        c.fill = FILL_HEADER;
+        c.alignment = { horizontal: 'center', vertical: 'middle' };
+      });
+      sheet.mergeCells('F14:H14');
+      sheet.getCell('F14').value = '備考';
+      sheet.getCell('F14').font = { name: FONT_NAME, size: 9.5, bold: true };
+      sheet.getCell('F14').fill = FILL_HEADER;
+      sheet.getCell('F14').alignment = { horizontal: 'center', vertical: 'middle' };
+      applyRangeBorder(sheet, 14, 1, 14, 8);
+
+      const tRows = bt.transportRows.length >= 8
+        ? bt.transportRows
+        : [...bt.transportRows, ...Array(8 - bt.transportRows.length).fill({ date: '', provider: '', route: '', transportFee: 0, lodgingFee: 0, remarks: '' })];
+
+      const tStart = 15;
+      let sumT = 0;
+      let sumL = 0;
+
+      tRows.forEach((row, idx) => {
+        const r = tStart + idx;
+        sheet.getRow(r).height = 21;
+        sheet.getCell(r, 1).value = row.date || '';
+        sheet.getCell(r, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+        sheet.getCell(r, 2).value = row.provider || '';
+        sheet.getCell(r, 2).alignment = { horizontal: 'center', vertical: 'middle' };
+        sheet.getCell(r, 3).value = row.route || '';
+        sheet.getCell(r, 3).alignment = { horizontal: 'left', vertical: 'middle' };
+
+        const tf = Number(row.transportFee) || 0;
+        const lf = Number(row.lodgingFee) || 0;
+        sumT += tf;
+        sumL += lf;
+
+        sheet.getCell(r, 4).value = tf > 0 ? tf : null;
+        sheet.getCell(r, 4).numFmt = '¥#,##0';
+        sheet.getCell(r, 4).alignment = { horizontal: 'right', vertical: 'middle' };
+
+        sheet.getCell(r, 5).value = lf > 0 ? lf : null;
+        sheet.getCell(r, 5).numFmt = '¥#,##0';
+        sheet.getCell(r, 5).alignment = { horizontal: 'right', vertical: 'middle' };
+
+        sheet.mergeCells(r, 6, r, 8);
+        sheet.getCell(r, 6).value = row.remarks || '';
+        sheet.getCell(r, 6).alignment = { horizontal: 'left', vertical: 'middle' };
+
+        for (let c = 1; c <= 8; c++) {
+          sheet.getCell(r, c).font = { name: FONT_NAME, size: 9.5 };
+        }
+        applyRangeBorder(sheet, r, 1, r, 8);
+      });
+
+      const tEnd = tStart + tRows.length - 1;
+      const tSub = tEnd + 1;
+      sheet.getRow(tSub).height = 22;
+      sheet.mergeCells(tSub, 1, tSub, 3);
+      sheet.getCell(tSub, 1).value = '小　計';
+      sheet.getCell(tSub, 1).font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell(tSub, 1).fill = FILL_SUBTOTAL;
+      sheet.getCell(tSub, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+      sheet.getCell(tSub, 4).value = { formula: `SUM(D${tStart}:D${tEnd})`, result: sumT };
+      sheet.getCell(tSub, 4).numFmt = '¥#,##0';
+      sheet.getCell(tSub, 4).font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell(tSub, 4).fill = FILL_SUBTOTAL;
+
+      sheet.getCell(tSub, 5).value = { formula: `SUM(E${tStart}:E${tEnd})`, result: sumL };
+      sheet.getCell(tSub, 5).numFmt = '¥#,##0';
+      sheet.getCell(tSub, 5).font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell(tSub, 5).fill = FILL_SUBTOTAL;
+
+      sheet.mergeCells(tSub, 6, tSub, 8);
+      sheet.getCell(tSub, 6).fill = FILL_SUBTOTAL;
+      applyRangeBorder(sheet, tSub, 1, tSub, 8);
+
+      // Section 2: 日当・その他経費
+      const aTitleRow = tSub + 2;
+      sheet.getRow(aTitleRow).height = 20;
+      sheet.mergeCells(aTitleRow, 1, aTitleRow, 8);
+      sheet.getCell(aTitleRow, 1).value = '■ 日当・その他経費';
+      sheet.getCell(aTitleRow, 1).font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell(aTitleRow, 1).alignment = { vertical: 'bottom' };
+
+      const aHeadRow = aTitleRow + 1;
+      sheet.getRow(aHeadRow).height = 22;
+      sheet.mergeCells(aHeadRow, 1, aHeadRow, 2);
+      sheet.getCell(aHeadRow, 1).value = '項目';
+      sheet.getCell(aHeadRow, 3).value = '単価';
+      sheet.getCell(aHeadRow, 4).value = '日数・数量';
+      sheet.getCell(aHeadRow, 5).value = '金額';
+      sheet.mergeCells(aHeadRow, 6, aHeadRow, 8);
+      sheet.getCell(aHeadRow, 6).value = '備考';
+      [1, 3, 4, 5, 6].forEach(c => {
+        sheet.getCell(aHeadRow, c).font = { name: FONT_NAME, size: 9.5, bold: true };
+        sheet.getCell(aHeadRow, c).fill = FILL_HEADER;
+        sheet.getCell(aHeadRow, c).alignment = { horizontal: 'center', vertical: 'middle' };
+      });
+      applyRangeBorder(sheet, aHeadRow, 1, aHeadRow, 8);
+
+      const aStart = aHeadRow + 1;
+      // Row 1 of Allowance: 日当
+      sheet.getRow(aStart).height = 21;
+      sheet.mergeCells(aStart, 1, aStart, 2);
+      sheet.getCell(aStart, 1).value = '日当';
+      sheet.getCell(aStart, 1).font = { name: FONT_NAME, size: 9.5 };
+      sheet.getCell(aStart, 1).alignment = { horizontal: 'left', vertical: 'middle' };
+
+      const pdUnit = Number(bt.perDiemUnit) || 0;
+      const pdDays = Number(bt.perDiemDays) || 0;
+      const pdAmt = pdUnit * pdDays;
+
+      sheet.getCell(aStart, 3).value = pdUnit > 0 ? pdUnit : null;
+      sheet.getCell(aStart, 3).numFmt = '¥#,##0';
+      sheet.getCell(aStart, 3).font = { name: FONT_NAME, size: 9.5 };
+
+      sheet.getCell(aStart, 4).value = pdDays > 0 ? pdDays : null;
+      sheet.getCell(aStart, 4).alignment = { horizontal: 'center', vertical: 'middle' };
+      sheet.getCell(aStart, 4).font = { name: FONT_NAME, size: 9.5 };
+
+      sheet.getCell(aStart, 5).value = { formula: `C${aStart}*D${aStart}`, result: pdAmt };
+      sheet.getCell(aStart, 5).numFmt = '¥#,##0';
+      sheet.getCell(aStart, 5).font = { name: FONT_NAME, size: 9.5 };
+
+      sheet.mergeCells(aStart, 6, aStart, 8);
+      applyRangeBorder(sheet, aStart, 1, aStart, 8);
+
+      const oRows = bt.otherRows.length >= 2
+        ? bt.otherRows
+        : [...bt.otherRows, ...Array(2 - bt.otherRows.length).fill({ item: '', unitPrice: 0, qty: 0, amount: 0, remarks: '' })];
+
+      let sumOtherAll = pdAmt;
+      oRows.forEach((orow, idx) => {
+        const r = aStart + 1 + idx;
+        sheet.getRow(r).height = 21;
+        sheet.mergeCells(r, 1, r, 2);
+        sheet.getCell(r, 1).value = orow.item || '';
+        sheet.getCell(r, 1).font = { name: FONT_NAME, size: 9.5 };
+
+        const up = Number(orow.unitPrice) || 0;
+        const qt = Number(orow.qty) || 0;
+        const am = Number(orow.amount) || 0;
+        sumOtherAll += am;
+
+        sheet.getCell(r, 3).value = up > 0 ? up : null;
+        sheet.getCell(r, 3).numFmt = '¥#,##0';
+        sheet.getCell(r, 3).font = { name: FONT_NAME, size: 9.5 };
+
+        sheet.getCell(r, 4).value = qt > 0 ? qt : null;
+        sheet.getCell(r, 4).alignment = { horizontal: 'center', vertical: 'middle' };
+        sheet.getCell(r, 4).font = { name: FONT_NAME, size: 9.5 };
+
+        sheet.getCell(r, 5).value = am > 0 ? am : null;
+        sheet.getCell(r, 5).numFmt = '¥#,##0';
+        sheet.getCell(r, 5).font = { name: FONT_NAME, size: 9.5 };
+
+        sheet.mergeCells(r, 6, r, 8);
+        sheet.getCell(r, 6).value = orow.remarks || '';
+        sheet.getCell(r, 6).font = { name: FONT_NAME, size: 9.5 };
+        applyRangeBorder(sheet, r, 1, r, 8);
+      });
+
+      const aEnd = aStart + oRows.length;
+      const aSub = aEnd + 1;
+      sheet.getRow(aSub).height = 22;
+      sheet.mergeCells(aSub, 1, aSub, 4);
+      sheet.getCell(aSub, 1).value = '小　計';
+      sheet.getCell(aSub, 1).font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell(aSub, 1).fill = FILL_SUBTOTAL;
+      sheet.getCell(aSub, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+      sheet.getCell(aSub, 5).value = { formula: `SUM(E${aStart}:E${aEnd})`, result: sumOtherAll };
+      sheet.getCell(aSub, 5).numFmt = '¥#,##0';
+      sheet.getCell(aSub, 5).font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell(aSub, 5).fill = FILL_SUBTOTAL;
+
+      sheet.mergeCells(aSub, 6, aSub, 8);
+      sheet.getCell(aSub, 6).fill = FILL_SUBTOTAL;
+      applyRangeBorder(sheet, aSub, 1, aSub, 8);
+
+      // Section 3: 精算合計
+      const sTitleRow = aSub + 2;
+      sheet.getRow(sTitleRow).height = 20;
+      sheet.mergeCells(sTitleRow, 1, sTitleRow, 8);
+      sheet.getCell(sTitleRow, 1).value = '■ 精算合計';
+      sheet.getCell(sTitleRow, 1).font = { name: FONT_NAME, size: 10, bold: true };
+
+      const s1 = sTitleRow + 1;
+      const s2 = sTitleRow + 2;
+      const s3 = sTitleRow + 3;
+      const grandTotal = sumT + sumL + sumOtherAll;
+      const adv = Number(bt.advancePayment) || 0;
+
+      sheet.getRow(s1).height = 22;
+      sheet.mergeCells(s1, 1, s1, 4);
+      sheet.getCell(s1, 1).value = '経費合計（交通費＋宿泊費＋日当・その他）';
+      sheet.getCell(s1, 1).font = { name: FONT_NAME, size: 9.5, bold: true };
+      sheet.getCell(s1, 1).fill = FILL_HEADER;
+      sheet.getCell(s1, 5).value = { formula: `D${tSub}+E${tSub}+E${aSub}`, result: grandTotal };
+      sheet.getCell(s1, 5).numFmt = '¥#,##0';
+      sheet.getCell(s1, 5).font = { name: FONT_NAME, size: 10, bold: true };
+      applyRangeBorder(sheet, s1, 1, s1, 5);
+
+      sheet.getRow(s2).height = 22;
+      sheet.mergeCells(s2, 1, s2, 4);
+      sheet.getCell(s2, 1).value = '仮払金額';
+      sheet.getCell(s2, 1).font = { name: FONT_NAME, size: 9.5, bold: true };
+      sheet.getCell(s2, 1).fill = FILL_HEADER;
+      sheet.getCell(s2, 5).value = adv;
+      sheet.getCell(s2, 5).numFmt = '¥#,##0';
+      sheet.getCell(s2, 5).font = { name: FONT_NAME, size: 10 };
+      applyRangeBorder(sheet, s2, 1, s2, 5);
+
+      sheet.getRow(s3).height = 25;
+      sheet.mergeCells(s3, 1, s3, 4);
+      sheet.getCell(s3, 1).value = '差引精算額（経費合計 － 仮払金額）';
+      sheet.getCell(s3, 1).font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell(s3, 1).fill = FILL_HIGHLIGHT;
+      sheet.getCell(s3, 5).value = { formula: `E${s1}-E${s2}`, result: grandTotal - adv };
+      sheet.getCell(s3, 5).numFmt = '¥#,##0';
+      sheet.getCell(s3, 5).font = { name: FONT_NAME, size: 11, bold: true };
+      sheet.getCell(s3, 5).fill = FILL_HIGHLIGHT;
+      applyRangeBorder(sheet, s3, 1, s3, 5);
+
+      // Footer Notes
+      const n1 = s3 + 2;
+      sheet.mergeCells(n1, 1, n1, 8);
+      sheet.getCell(n1, 1).value = '※領収書は裏面に貼り付けるか、別紙（A4用紙）に貼り付けて添付してください。';
+      sheet.getCell(n1, 1).font = { name: FONT_NAME, size: 8.5, color: { argb: 'FF475569' } };
+
+      sheet.mergeCells(n1 + 1, 1, n1 + 1, 8);
+      sheet.getCell(n1 + 1, 1).value = '※差引精算額がプラスの場合は会社より支給、マイナスの場合は会社へ返金となります。';
+      sheet.getCell(n1 + 1, 1).font = { name: FONT_NAME, size: 8.5, color: { argb: 'FF475569' } };
+    }
+
+    // Build Sheet 2: 交通費出金伝票
+    function buildSheetTransport(workbook) {
+      const sheet = workbook.addWorksheet('交通費出金伝票');
+      applyA4PageSetup(sheet);
+      sheet.views = [{ showGridLines: true }];
+
+      // 9 columns: A..I (G, H, I act as top-right 3 stamp boxes)
+      sheet.columns = [
+        { width: 9 },   // A: 月/日
+        { width: 25 },  // B: 訪問先・用件
+        { width: 13 },  // C: 利用機関
+        { width: 14 },  // D: 出発
+        { width: 4.5 }, // E: ～
+        { width: 14 },  // F: 到着
+        { width: 9 },   // G: 片/往 & 承認印
+        { width: 11 },  // H: 金額 & 確認印
+        { width: 11 }   // I: 備考 & 担当印
+      ];
+
+      const cm = formState.common;
+      const tr = formState.transport;
+
+      // Title
+      sheet.getRow(2).height = 30;
+      sheet.mergeCells('A2:I2');
+      sheet.getCell('A2').value = '交 通 費 出 金 伝 票';
+      sheet.getCell('A2').font = { name: FONT_NAME, size: 16, bold: true };
+      sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
+
+      // Date
+      sheet.getRow(3).height = 20;
+      sheet.mergeCells('F3:I3');
+      sheet.getCell('F3').value = `申請日：${formatJPDateText(cm.applyDate)}`;
+      sheet.getCell('F3').font = { name: FONT_NAME, size: 10 };
+      sheet.getCell('F3').alignment = { horizontal: 'right', vertical: 'middle' };
+
+      // Stamp Boxes (G4:I6)
+      sheet.getRow(4).height = 18;
+      ['承認', '確認', '担当'].forEach((label, idx) => {
+        const c = sheet.getCell(4, 7 + idx);
+        c.value = label;
+        c.font = { name: FONT_NAME, size: 9, bold: true };
+        c.fill = FILL_HEADER;
+        c.alignment = { horizontal: 'center', vertical: 'middle' };
+        c.border = BORDER_THIN;
+      });
+      sheet.getRow(5).height = 24;
+      sheet.getRow(6).height = 24;
+      for (let col = 7; col <= 9; col++) {
+        sheet.mergeCells(5, col, 6, col);
+        applyRangeBorder(sheet, 5, col, 6, col);
+      }
+
+      // Applicant Info
+      sheet.getCell('A5').value = '所属';
+      sheet.getCell('A5').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.mergeCells('B5:E5');
+      sheet.getCell('B5').value = cm.department || '';
+      sheet.getCell('B5').font = { name: FONT_NAME, size: 10.5 };
+      for (let c = 1; c <= 5; c++) sheet.getCell(5, c).border = { bottom: { style: 'thin', color: { argb: 'FF334155' } } };
+
+      sheet.getCell('A6').value = '氏名';
+      sheet.getCell('A6').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.mergeCells('B6:D6');
+      sheet.getCell('B6').value = cm.name || '';
+      sheet.getCell('B6').font = { name: FONT_NAME, size: 10.5 };
+      sheet.getCell('E6').value = '㊞';
+      sheet.getCell('E6').font = { name: FONT_NAME, size: 10 };
+      sheet.getCell('E6').alignment = { horizontal: 'right' };
+      for (let c = 1; c <= 5; c++) sheet.getCell(6, c).border = { bottom: { style: 'thin', color: { argb: 'FF334155' } } };
+
+      // Intro
+      sheet.getRow(8).height = 20;
+      sheet.mergeCells('A8:I8');
+      sheet.getCell('A8').value = '下記の通り交通費の精算をいたします。';
+      sheet.getCell('A8').font = { name: FONT_NAME, size: 10 };
+
+      // Table Header (Row 10)
+      sheet.getRow(10).height = 22;
+      const headers = ['月/日', '訪問先・用件', '利用機関', '出発', '～', '到着', '片/往', '金額', '備考'];
+      headers.forEach((h, idx) => {
+        const cell = sheet.getCell(10, idx + 1);
+        cell.value = h;
+        cell.font = { name: FONT_NAME, size: 9.5, bold: true };
+        cell.fill = FILL_HEADER;
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      });
+      applyRangeBorder(sheet, 10, 1, 10, 9);
+
+      const rows = tr.rows.length >= 12
+        ? tr.rows
+        : [...tr.rows, ...Array(12 - tr.rows.length).fill({ date: '', visit: '', provider: '', departure: '', arrival: '', tripType: '', amount: 0, remarks: '' })];
+
+      const startRow = 11;
+      let totalAmt = 0;
+
+      rows.forEach((rData, idx) => {
+        const r = startRow + idx;
+        sheet.getRow(r).height = 22;
+
+        sheet.getCell(r, 1).value = rData.date || '';
+        sheet.getCell(r, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        sheet.getCell(r, 2).value = rData.visit || '';
+        sheet.getCell(r, 2).alignment = { horizontal: 'left', vertical: 'middle' };
+
+        sheet.getCell(r, 3).value = rData.provider || '';
+        sheet.getCell(r, 3).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        sheet.getCell(r, 4).value = rData.departure || '';
+        sheet.getCell(r, 4).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        sheet.getCell(r, 5).value = (rData.departure || rData.arrival) ? '～' : '';
+        sheet.getCell(r, 5).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        sheet.getCell(r, 6).value = rData.arrival || '';
+        sheet.getCell(r, 6).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        sheet.getCell(r, 7).value = rData.tripType || '';
+        sheet.getCell(r, 7).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        const amt = Number(rData.amount) || 0;
+        totalAmt += amt;
+        sheet.getCell(r, 8).value = amt > 0 ? amt : null;
+        sheet.getCell(r, 8).numFmt = '¥#,##0';
+        sheet.getCell(r, 8).alignment = { horizontal: 'right', vertical: 'middle' };
+
+        sheet.getCell(r, 9).value = rData.remarks || '';
+        sheet.getCell(r, 9).alignment = { horizontal: 'left', vertical: 'middle' };
+
+        for (let c = 1; c <= 9; c++) {
+          sheet.getCell(r, c).font = { name: FONT_NAME, size: 9.5 };
+        }
+        applyRangeBorder(sheet, r, 1, r, 9);
+      });
+
+      const endRow = startRow + rows.length - 1;
+      const sumRow = endRow + 1;
+      sheet.getRow(sumRow).height = 25;
+      sheet.mergeCells(sumRow, 1, sumRow, 7);
+      sheet.getCell(sumRow, 1).value = '合　計';
+      sheet.getCell(sumRow, 1).font = { name: FONT_NAME, size: 10.5, bold: true };
+      sheet.getCell(sumRow, 1).fill = FILL_HEADER;
+      sheet.getCell(sumRow, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+      sheet.getCell(sumRow, 8).value = { formula: `SUM(H${startRow}:H${endRow})`, result: totalAmt };
+      sheet.getCell(sumRow, 8).numFmt = '¥#,##0';
+      sheet.getCell(sumRow, 8).font = { name: FONT_NAME, size: 11, bold: true };
+      sheet.getCell(sumRow, 8).fill = FILL_HIGHLIGHT;
+
+      sheet.getCell(sumRow, 9).fill = FILL_HEADER;
+      applyRangeBorder(sheet, sumRow, 1, sumRow, 9);
+
+      // Footer Notes
+      const nRow = sumRow + 2;
+      sheet.mergeCells(nRow, 1, nRow, 9);
+      sheet.getCell(nRow, 1).value = '※「片/往」欄には片道の場合は「片」、往復の場合は「往」を記入してください。';
+      sheet.getCell(nRow, 1).font = { name: FONT_NAME, size: 8.5, color: { argb: 'FF475569' } };
+
+      sheet.mergeCells(nRow + 1, 1, nRow + 1, 9);
+      sheet.getCell(nRow + 1, 1).value = '※領収書がある場合は裏面に貼り付けるか別紙で添付してください（近距離の切符・ICカード利用時は不要）。';
+      sheet.getCell(nRow + 1, 1).font = { name: FONT_NAME, size: 8.5, color: { argb: 'FF475569' } };
+    }
+
+    // Build Sheet 3: 交際費申請・報告書
+    function buildSheetEntertainment(workbook) {
+      const sheet = workbook.addWorksheet('交際費申請・報告書');
+      applyA4PageSetup(sheet);
+      sheet.views = [{ showGridLines: true }];
+
+      // 8 columns: A..H (F, G, H as top-right stamp boxes)
+      sheet.columns = [
+        { width: 18 },  // A: 項目ラベル
+        { width: 15 },  // B
+        { width: 15 },  // C
+        { width: 14 },  // D
+        { width: 13 },  // E
+        { width: 9 },   // F: 承認
+        { width: 9 },   // G: 確認
+        { width: 9 }    // H: 担当
+      ];
+
+      const cm = formState.common;
+      const ent = formState.entertainment;
+
+      // Title
+      sheet.getRow(2).height = 30;
+      sheet.mergeCells('A2:H2');
+      sheet.getCell('A2').value = '交 際 費 申 請 ・ 報 告 書';
+      sheet.getCell('A2').font = { name: FONT_NAME, size: 16, bold: true };
+      sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
+
+      // Date
+      sheet.getRow(3).height = 20;
+      sheet.mergeCells('E3:H3');
+      sheet.getCell('E3').value = `申請日：${formatJPDateText(cm.applyDate)}`;
+      sheet.getCell('E3').font = { name: FONT_NAME, size: 10 };
+      sheet.getCell('E3').alignment = { horizontal: 'right', vertical: 'middle' };
+
+      // Stamp Boxes (F4:H6)
+      sheet.getRow(4).height = 18;
+      ['承認', '確認', '担当'].forEach((label, idx) => {
+        const c = sheet.getCell(4, 6 + idx);
+        c.value = label;
+        c.font = { name: FONT_NAME, size: 9, bold: true };
+        c.fill = FILL_HEADER;
+        c.alignment = { horizontal: 'center', vertical: 'middle' };
+        c.border = BORDER_THIN;
+      });
+      sheet.getRow(5).height = 24;
+      sheet.getRow(6).height = 24;
+      for (let col = 6; col <= 8; col++) {
+        sheet.mergeCells(5, col, 6, col);
+        applyRangeBorder(sheet, 5, col, 6, col);
+      }
+
+      // Applicant Info
+      sheet.getCell('A5').value = '所属';
+      sheet.getCell('A5').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.mergeCells('B5:D5');
+      sheet.getCell('B5').value = cm.department || '';
+      sheet.getCell('B5').font = { name: FONT_NAME, size: 10.5 };
+      for (let c = 1; c <= 4; c++) sheet.getCell(5, c).border = { bottom: { style: 'thin', color: { argb: 'FF334155' } } };
+
+      sheet.getCell('A6').value = '氏名';
+      sheet.getCell('A6').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.mergeCells('B6:C6');
+      sheet.getCell('B6').value = cm.name || '';
+      sheet.getCell('B6').font = { name: FONT_NAME, size: 10.5 };
+      sheet.getCell('D6').value = '㊞';
+      sheet.getCell('D6').font = { name: FONT_NAME, size: 10 };
+      sheet.getCell('D6').alignment = { horizontal: 'right' };
+      for (let c = 1; c <= 4; c++) sheet.getCell(6, c).border = { bottom: { style: 'thin', color: { argb: 'FF334155' } } };
+
+      // Intro
+      sheet.getRow(8).height = 20;
+      sheet.mergeCells('A8:H8');
+      sheet.getCell('A8').value = '下記の通り交際費の申請・報告をいたします。';
+      sheet.getCell('A8').font = { name: FONT_NAME, size: 10 };
+
+      // Form Rows (Row 10..20)
+      const evDateObj = formatJapaneseDateObj(ent.eventDate);
+      const evDateStr = evDateObj.y ? `${evDateObj.y}年 ${evDateObj.m}月 ${evDateObj.d}日（${evDateObj.dow}）` : '';
+
+      const cats = ['飲食（接待）', '贈答（中元・歳暮・手土産）', '慶弔', 'ゴルフ・その他'];
+      const catText = cats.map(c => `${ent.category === c ? '☑' : '□'} ${c}`).join('　　');
+
+      // Row 10: 実施日
+      sheet.getRow(10).height = 26;
+      sheet.getCell('A10').value = '実施日';
+      sheet.getCell('A10').fill = FILL_HEADER;
+      sheet.getCell('A10').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell('A10').alignment = { horizontal: 'center', vertical: 'middle' };
+      sheet.mergeCells('B10:H10');
+      sheet.getCell('B10').value = evDateStr;
+      sheet.getCell('B10').font = { name: FONT_NAME, size: 10 };
+      sheet.getCell('B10').alignment = { horizontal: 'left', vertical: 'middle' };
+      applyRangeBorder(sheet, 10, 1, 10, 8);
+
+      // Row 11: 種別
+      sheet.getRow(11).height = 26;
+      sheet.getCell('A11').value = '種　別';
+      sheet.getCell('A11').fill = FILL_HEADER;
+      sheet.getCell('A11').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell('A11').alignment = { horizontal: 'center', vertical: 'middle' };
+      sheet.mergeCells('B11:H11');
+      sheet.getCell('B11').value = catText;
+      sheet.getCell('B11').font = { name: FONT_NAME, size: 9.5 };
+      sheet.getCell('B11').alignment = { horizontal: 'left', vertical: 'middle' };
+      applyRangeBorder(sheet, 11, 1, 11, 8);
+
+      // Row 12: 相手先 会社名
+      sheet.getRow(12).height = 26;
+      sheet.getCell('A12').value = '相手先 会社名';
+      sheet.getCell('A12').fill = FILL_HEADER;
+      sheet.getCell('A12').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell('A12').alignment = { horizontal: 'center', vertical: 'middle' };
+      sheet.mergeCells('B12:H12');
+      sheet.getCell('B12').value = ent.counterpartyCompany || '';
+      sheet.getCell('B12').font = { name: FONT_NAME, size: 10 };
+      sheet.getCell('B12').alignment = { horizontal: 'left', vertical: 'middle' };
+      applyRangeBorder(sheet, 12, 1, 12, 8);
+
+      // Row 13: 相手先 部署・氏名 / 先方人数
+      sheet.getRow(13).height = 26;
+      sheet.getCell('A13').value = '相手先 部署・氏名';
+      sheet.getCell('A13').fill = FILL_HEADER;
+      sheet.getCell('A13').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell('A13').alignment = { horizontal: 'center', vertical: 'middle' };
+      sheet.mergeCells('B13:F13');
+      sheet.getCell('B13').value = ent.counterpartyPersons || '';
+      sheet.getCell('B13').font = { name: FONT_NAME, size: 10 };
+      sheet.getCell('B13').alignment = { horizontal: 'left', vertical: 'middle' };
+      sheet.getCell('G13').value = '先方人数';
+      sheet.getCell('G13').fill = FILL_HEADER;
+      sheet.getCell('G13').font = { name: FONT_NAME, size: 9, bold: true };
+      sheet.getCell('G13').alignment = { horizontal: 'center', vertical: 'middle' };
+      sheet.getCell('H13').value = Number(ent.counterpartyCount) || 0;
+      sheet.getCell('H13').numFmt = '#,##0"名"';
+      sheet.getCell('H13').font = { name: FONT_NAME, size: 10 };
+      sheet.getCell('H13').alignment = { horizontal: 'center', vertical: 'middle' };
+      applyRangeBorder(sheet, 13, 1, 13, 8);
+
+      // Row 14: 自社参加者 / 自社人数 / 合計人数
+      const cpCount = Number(ent.counterpartyCount) || 0;
+      const ourCount = Number(ent.ourCount) || 0;
+      const totalCount = cpCount + ourCount;
+
+      sheet.getRow(14).height = 26;
+      sheet.getCell('A14').value = '自社参加者';
+      sheet.getCell('A14').fill = FILL_HEADER;
+      sheet.getCell('A14').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell('A14').alignment = { horizontal: 'center', vertical: 'middle' };
+      sheet.mergeCells('B14:D14');
+      sheet.getCell('B14').value = ent.ourPersons || '';
+      sheet.getCell('B14').font = { name: FONT_NAME, size: 10 };
+      sheet.getCell('B14').alignment = { horizontal: 'left', vertical: 'middle' };
+
+      sheet.getCell('E14').value = '自社人数';
+      sheet.getCell('E14').fill = FILL_HEADER;
+      sheet.getCell('E14').font = { name: FONT_NAME, size: 9, bold: true };
+      sheet.getCell('E14').alignment = { horizontal: 'center', vertical: 'middle' };
+
+      sheet.getCell('F14').value = ourCount;
+      sheet.getCell('F14').numFmt = '#,##0"名"';
+      sheet.getCell('F14').font = { name: FONT_NAME, size: 10 };
+      sheet.getCell('F14').alignment = { horizontal: 'center', vertical: 'middle' };
+
+      sheet.getCell('G14').value = '合計人数';
+      sheet.getCell('G14').fill = FILL_HEADER;
+      sheet.getCell('G14').font = { name: FONT_NAME, size: 9, bold: true };
+      sheet.getCell('G14').alignment = { horizontal: 'center', vertical: 'middle' };
+
+      sheet.getCell('H14').value = { formula: 'H13+F14', result: totalCount };
+      sheet.getCell('H14').numFmt = '#,##0"名"';
+      sheet.getCell('H14').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell('H14').alignment = { horizontal: 'center', vertical: 'middle' };
+      applyRangeBorder(sheet, 14, 1, 14, 8);
+
+      // Rows 15-16: 目的・内容
+      sheet.getRow(15).height = 24;
+      sheet.getRow(16).height = 24;
+      sheet.mergeCells('A15:A16');
+      sheet.getCell('A15').value = '目的・内容';
+      sheet.getCell('A15').fill = FILL_HEADER;
+      sheet.getCell('A15').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell('A15').alignment = { horizontal: 'center', vertical: 'middle' };
+      sheet.mergeCells('B15:H16');
+      sheet.getCell('B15').value = ent.purpose || '';
+      sheet.getCell('B15').font = { name: FONT_NAME, size: 10 };
+      sheet.getCell('B15').alignment = { horizontal: 'left', vertical: 'top', wrapText: true };
+      applyRangeBorder(sheet, 15, 1, 16, 8);
+
+      // Row 17: 利用店舗・購入先 / インボイス登録番号
+      sheet.getRow(17).height = 26;
+      sheet.getCell('A17').value = '利用店舗・購入先';
+      sheet.getCell('A17').fill = FILL_HEADER;
+      sheet.getCell('A17').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell('A17').alignment = { horizontal: 'center', vertical: 'middle' };
+      sheet.mergeCells('B17:E17');
+      sheet.getCell('B17').value = ent.storeName || '';
+      sheet.getCell('B17').font = { name: FONT_NAME, size: 10 };
+      sheet.getCell('B17').alignment = { horizontal: 'left', vertical: 'middle' };
+
+      sheet.getCell('F17').value = '登録番号';
+      sheet.getCell('F17').fill = FILL_HEADER;
+      sheet.getCell('F17').font = { name: FONT_NAME, size: 9, bold: true };
+      sheet.getCell('F17').alignment = { horizontal: 'center', vertical: 'middle' };
+      sheet.mergeCells('G17:H17');
+      sheet.getCell('G17').value = ent.invoiceStatus || '';
+      sheet.getCell('G17').font = { name: FONT_NAME, size: 8.5 };
+      sheet.getCell('G17').alignment = { horizontal: 'center', vertical: 'middle' };
+      applyRangeBorder(sheet, 17, 1, 17, 8);
+
+      // Row 18: 予定金額（申請時）
+      const planned = Number(ent.plannedAmount) || 0;
+      sheet.getRow(18).height = 26;
+      sheet.getCell('A18').value = '予定金額（申請時）';
+      sheet.getCell('A18').fill = FILL_HEADER;
+      sheet.getCell('A18').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell('A18').alignment = { horizontal: 'center', vertical: 'middle' };
+      sheet.mergeCells('B18:C18');
+      sheet.getCell('B18').value = planned > 0 ? planned : null;
+      sheet.getCell('B18').numFmt = '¥#,##0';
+      sheet.getCell('B18').font = { name: FONT_NAME, size: 10.5 };
+      sheet.getCell('B18').alignment = { horizontal: 'right', vertical: 'middle' };
+      sheet.mergeCells('D18:H18');
+      sheet.getCell('D18').value = '※事前申請時に記入（税込）';
+      sheet.getCell('D18').font = { name: FONT_NAME, size: 8.5, color: { argb: 'FF64748B' } };
+      sheet.getCell('D18').alignment = { horizontal: 'left', vertical: 'middle' };
+      applyRangeBorder(sheet, 18, 1, 18, 8);
+
+      // Row 19: 実績金額（報告時） & 1人あたり金額
+      const actual = Number(ent.actualAmount) || 0;
+      const perCapita = totalCount > 0 && actual > 0 ? Math.round(actual / totalCount) : 0;
+
+      sheet.getRow(19).height = 28;
+      sheet.getCell('A19').value = '実績金額（報告時）';
+      sheet.getCell('A19').fill = FILL_HIGHLIGHT;
+      sheet.getCell('A19').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell('A19').alignment = { horizontal: 'center', vertical: 'middle' };
+      sheet.mergeCells('B19:C19');
+      sheet.getCell('B19').value = actual > 0 ? actual : null;
+      sheet.getCell('B19').numFmt = '¥#,##0';
+      sheet.getCell('B19').fill = FILL_HIGHLIGHT;
+      sheet.getCell('B19').font = { name: FONT_NAME, size: 11.5, bold: true };
+      sheet.getCell('B19').alignment = { horizontal: 'right', vertical: 'middle' };
+
+      sheet.getCell('D19').value = '1人あたり金額';
+      sheet.getCell('D19').fill = FILL_HEADER;
+      sheet.getCell('D19').font = { name: FONT_NAME, size: 9, bold: true };
+      sheet.getCell('D19').alignment = { horizontal: 'center', vertical: 'middle' };
+
+      sheet.mergeCells('E19:F19');
+      sheet.getCell('E19').value = { formula: 'IF(H14>0,ROUND(B19/H14,0),0)', result: perCapita };
+      sheet.getCell('E19').numFmt = '¥#,##0"/人"';
+      sheet.getCell('E19').font = { name: FONT_NAME, size: 10 };
+      sheet.getCell('E19').alignment = { horizontal: 'right', vertical: 'middle' };
+
+      sheet.mergeCells('G19:H19');
+      sheet.getCell('G19').value = '（税込）';
+      sheet.getCell('G19').font = { name: FONT_NAME, size: 9 };
+      sheet.getCell('G19').alignment = { horizontal: 'center', vertical: 'middle' };
+      applyRangeBorder(sheet, 19, 1, 19, 8);
+
+      // Rows 20-21: 備考
+      sheet.getRow(20).height = 24;
+      sheet.getRow(21).height = 24;
+      sheet.mergeCells('A20:A21');
+      sheet.getCell('A20').value = '備　考';
+      sheet.getCell('A20').fill = FILL_HEADER;
+      sheet.getCell('A20').font = { name: FONT_NAME, size: 10, bold: true };
+      sheet.getCell('A20').alignment = { horizontal: 'center', vertical: 'middle' };
+      sheet.mergeCells('B20:H21');
+      sheet.getCell('B20').value = ent.remarks || '';
+      sheet.getCell('B20').font = { name: FONT_NAME, size: 9.5 };
+      sheet.getCell('B20').alignment = { horizontal: 'left', vertical: 'top', wrapText: true };
+      applyRangeBorder(sheet, 20, 1, 21, 8);
+
+      // Footer Notes
+      sheet.mergeCells('A23:H23');
+      sheet.getCell('A23').value = '※事前申請時は「予定金額」を記入し、実施後に「実績金額」と領収書を添えて報告してください。';
+      sheet.getCell('A23').font = { name: FONT_NAME, size: 8.5, color: { argb: 'FF475569' } };
+
+      sheet.mergeCells('A24:H24');
+      sheet.getCell('A24').value = '※飲食の場合は参加者全員の氏名・人数およびインボイス登録番号の有無を確認してください。';
+      sheet.getCell('A24').font = { name: FONT_NAME, size: 8.5, color: { argb: 'FF475569' } };
+    }
+
+    async function downloadExcelWorkbook() {
+      const btn = document.getElementById('btnDownloadExcel');
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.textContent = 'Excelファイル生成中…';
+
+      try {
+        const workbook = new ExcelJS.Workbook();
+        workbook.creator = 'スマート経費伝票メーカー';
+        workbook.created = new Date();
+
+        // 選択中の帳票1枚だけを出力（提出時に空シートが混ざらないように）
+        if (selectedFormType === 'business_trip') buildSheetBusinessTrip(workbook);
+        else if (selectedFormType === 'transport') buildSheetTransport(workbook);
+        else buildSheetEntertainment(workbook);
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+
+        const dateTag = (formState.common.applyDate || getTodayISO()).replace(/-/g, '');
+        const nameTag = formState.common.name ? `_${formState.common.name.replace(/[\s\\/:*?"<>|]+/g, '')}` : '';
+        const fileName = `${FORM_LABELS[selectedFormType]}_${dateTag}${nameTag}.xlsx`;
+
+        const status = await saveFile(fileName, blob);
+        if (status === 'declined') showToast('ダウンロードをキャンセルしました', 'info');
+        else showToast(`「${fileName}」を保存しました`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Excelファイルを保存できませんでした。もう一度お試しください。', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+        renderIcons();
+      }
+    }
+
+    // Claude上では downloads 機能で保存。単体ホスティング時は通常のダウンロード
+    async function saveFile(fileName, blob) {
+      const downloads = await getCap('downloads');
+      if (downloads) {
+        try {
+          await downloads.save({ filename: fileName, data: blob });
+          return 'saved';
+        } catch (e) {
+          if (e && e.code === 'declined') return 'declined';
+          console.warn('downloads.save failed, falling back', e);
+        }
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      return 'saved';
+    }
+  </script>
+</div>
+</body>
+</html>
