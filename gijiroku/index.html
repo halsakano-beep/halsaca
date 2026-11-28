@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b1a18" media="(prefers-color-scheme: dark)">
+<title>議事録</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header class="bar">
+  <h1>議事録</h1>
+  <div class="bar-tools">
+    <select id="template-select" aria-label="テンプレート"></select>
+    <button id="templates-btn" class="icon" type="button" aria-label="テンプレートを編集" title="テンプレートを編集">✎</button>
+    <button id="settings-btn" class="icon" type="button" aria-label="設定" title="設定">⚙</button>
+  </div>
+</header>
+
+<main>
+  <section class="meta">
+    <label>相手先<input id="client" type="text" autocomplete="off" placeholder="○○株式会社"></label>
+    <label>目的<input id="purpose" type="text" autocomplete="off" placeholder="新規提案"></label>
+  </section>
+
+  <section class="rec">
+    <button id="rec-btn" type="button" class="rec-btn"><span class="dot" aria-hidden="true"></span><span class="label">開始</span></button>
+    <span id="timer" class="timer" aria-label="録音時間">00:00:00</span>
+  </section>
+
+  <section class="block">
+    <div class="block-head"><h2>文字起こし</h2><span class="hint">手で直せます</span></div>
+    <textarea id="transcript" rows="8" placeholder="「開始」を押すと、ここに会話が文字になって流れます。他で文字起こししたテキストを貼り付けても使えます。"></textarea>
+    <p id="interim" class="interim" aria-live="off"></p>
+  </section>
+
+  <button id="format-btn" type="button" class="primary">議事録に整える</button>
+
+  <section class="block out">
+    <div class="block-head"><h2>タイトル</h2><button id="copy-title" type="button" class="ghost">コピー</button></div>
+    <input id="out-title" type="text" autocomplete="off">
+    <div class="block-head"><h2>メモ</h2><button id="copy-memo" type="button" class="ghost">コピー</button></div>
+    <textarea id="out-memo" rows="12"></textarea>
+  </section>
+
+  <button id="new-btn" type="button" class="ghost wide">新しく始める</button>
+</main>
+
+<p id="status" class="status" role="status" aria-live="polite"></p>
+
+<dialog id="settings-dialog">
+  <form method="dialog" class="sheet">
+    <h2>設定</h2>
+    <label>Claude APIキー
+      <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-...">
+    </label>
+    <p class="note">キーはこの端末のブラウザ内にだけ保存されます。</p>
+    <label>整える速さと丁寧さ
+      <select id="effort">
+        <option value="low">速い（low）</option>
+        <option value="medium">ふつう（medium）</option>
+        <option value="high">丁寧（high）</option>
+      </select>
+    </label>
+    <p class="note">音声は保存しません。ただし、文字にする処理のために、音声はブラウザの認識サーバー（iPhoneはApple、ChromeはGoogle）へ送られます。整形のために文字起こしはClaude APIへ送られます。</p>
+    <div class="row end">
+      <button value="cancel" type="submit" class="ghost">閉じる</button>
+      <button id="settings-save" value="save" type="submit" class="primary small">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="templates-dialog">
+  <div class="sheet">
+    <h2>テンプレート</h2>
+    <div class="row">
+      <select id="tpl-pick" aria-label="編集するテンプレート"></select>
+      <button id="tpl-new" type="button" class="ghost">新規</button>
+      <button id="tpl-delete" type="button" class="ghost danger">削除</button>
+    </div>
+    <label>名前<input id="tpl-name" type="text" autocomplete="off"></label>
+    <label>タイトルの書き方
+      <input id="tpl-title" type="text" autocomplete="off">
+      <span class="note">{相手先} {目的} {日付} が使えます。自由な指示でも構いません。</span>
+    </label>
+    <fieldset>
+      <legend>見出し（この順に並びます）</legend>
+      <ol id="tpl-sections" class="sections"></ol>
+      <button id="tpl-add-section" type="button" class="ghost">＋ 見出しを追加</button>
+    </fieldset>
+    <label>文体
+      <select id="tpl-style">
+        <option value="bullet">箇条書き＋体言止め</option>
+        <option value="desu">です・ます</option>
+      </select>
+    </label>
+    <label>追加の指示
+      <textarea id="tpl-extra" rows="3" placeholder="例: 商品名は正式名称で書く。社名は略さない。"></textarea>
+    </label>
+    <div class="row">
+      <button id="tpl-export" type="button" class="ghost">書き出し</button>
+      <label class="ghost filebtn">読み込み<input id="tpl-import" type="file" accept="application/json,.json"></label>
+      <span class="spacer"></span>
+      <button id="templates-close" type="button" class="primary small">閉じる</button>
+    </div>
+  </div>
+</dialog>
+</body>
+</html>

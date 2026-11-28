@@ -47,7 +47,7 @@ export function createStore(backend) {
 
     loadTemplates() {
       const r = validateTemplates(readJSON(K.templates));
-      return r.ok ? r.templates : [DEFAULT_TEMPLATE];
+      return r.ok ? r.templates : validateTemplates([DEFAULT_TEMPLATE]).templates; // 凍結されていない複製を返す
     },
     saveTemplates(ts) { return write(K.templates, JSON.stringify(ts)); },
 

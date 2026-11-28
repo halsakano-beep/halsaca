@@ -59,3 +59,11 @@ test("corrupt stored templates fall back to default", () => {
   assert.deepEqual(s.loadTemplates(), [DEFAULT_TEMPLATE]);
   assert.equal(s.loadSettings().effort, "low");
 });
+
+test("default templates returned by loadTemplates are editable copies", () => {
+  const s = createStore(memBackend());
+  const [t] = s.loadTemplates();
+  assert.doesNotThrow(() => { t.name = "変更"; t.sections.push({ heading: "追加", hint: "" }); t.sections[0].heading = "x"; });
+  assert.equal(DEFAULT_TEMPLATE.name, "新規訪問");
+  assert.equal(DEFAULT_TEMPLATE.sections.length, 6);
+});
