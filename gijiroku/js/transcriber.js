@@ -36,15 +36,20 @@ export function createTranscriber({
     r.continuous = true;
     r.interimResults = true;
     gotFinal = false;
+    // iOS Safari は resultIndex を進めずに過去の確定文ごと送り直すことがあるため、
+    // このインスタンスで確定済みの件数を自前で数え、それより先だけを見る。
+    let finalized = 0;
     r.onresult = (e) => {
       if (r !== rec) return;
       let interim = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
+      for (let i = Math.min(e.resultIndex, finalized); i < e.results.length; i++) {
         const res = e.results[i];
         const text = res[0]?.transcript ?? "";
         if (res.isFinal) {
+          if (i < finalized) continue;
+          finalized = i + 1;
           if (text.trim()) { gotFinal = true; onFinal(text); }
-        } else {
+        } else if (i >= finalized) {
           interim += text;
         }
       }

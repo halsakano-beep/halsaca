@@ -137,3 +137,14 @@ test("unsupported when no Recognition", () => {
   const F = function () {};
   assert.equal(isSpeechSupported({ webkitSpeechRecognition: F }), F);
 });
+
+test("iOS-style events that resend earlier finals with resultIndex 0 do not duplicate", () => {
+  const { t, log, last } = setup();
+  t.start();
+  last().emitResult([["一", true]], 0);
+  last().emitResult([["一", true], ["に", false]], 0);
+  last().emitResult([["一", true], ["二", true]], 0);
+  assert.deepEqual(log.finals, ["一", "二"]);
+  assert.equal(log.interims.at(-1), "");
+  assert.ok(log.interims.includes("に"));
+});
