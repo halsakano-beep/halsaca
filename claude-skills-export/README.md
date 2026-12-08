@@ -55,7 +55,7 @@ git clone <このリポジトリ> && cd claude-skills-export
 ## 移植時の注意
 
 - **個人情報が入っている**：`artec-url-proposal`（署名の電話・メール）、`payment-reminder`（部署アドレス）。
-  この2本は個人版のまま。他人に渡すときは `dist/team/` のほうを使う。
+  artec-url-proposal を他人に渡すときは `dist/team/` 版を使う。payment-reminder のチーム版は未作成。
 - **前提環境**：p3/p4/p5 は claude.ai 標準の pptx スキル（`/mnt/skills/public/pptx/...`）と
   `/mnt/user-data/outputs/` を前提にしている。Claude Code で使う場合は出力先の読み替えが要る。
 - **コネクタ依存**：Sansan・LINE WORKS 系はスキル単体では動かない。移植先でも同じコネクタ接続が必要。
