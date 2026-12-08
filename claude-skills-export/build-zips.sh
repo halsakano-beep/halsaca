@@ -5,5 +5,8 @@ cd "$(dirname "$0")"
 rm -rf dist && mkdir -p dist
 cd skills
 for d in */; do n="${d%/}"; zip -qr "../dist/$n.zip" "$n" -x '*.DS_Store'; done
-cd .. && zip -qr dist/all-skills.zip skills README.md install.sh
+cd ..
+mkdir -p dist/team && cd skills-team
+for d in */; do n="${d%/}"; zip -qr "../dist/team/$n.zip" "$n" -x '*.DS_Store'; done
+cd .. && zip -qr dist/all-skills.zip skills skills-team README.md install.sh
 ls dist

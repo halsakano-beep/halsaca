@@ -6,8 +6,10 @@ Anthropic 標準スキル（pptx・docx・xlsx・pdf など）は移植先にも
 ## 中身
 
 ```
-skills/        … スキル本体（各フォルダ = SKILL.md + 付属ファイル）
-dist/*.zip     … claude.ai アップロード用（1スキル = 1zip）
+skills/        … スキル本体・個人版（各フォルダ = SKILL.md + 付属ファイル）
+skills-team/   … チーム配布版（署名・名乗りを使う人ごとに切り替える）
+dist/*.zip     … claude.ai アップロード用・個人版（1スキル = 1zip）
+dist/team/*.zip … claude.ai アップロード用・チーム版
 dist/all-skills.zip … 全部入り（持ち運び用）
 install.sh     … Claude Code 用インストーラ
 build-zips.sh  … skills/ を編集したあと dist/ を作り直す
@@ -41,10 +43,19 @@ git clone <このリポジトリ> && cd claude-skills-export
 | スライド様式 | p3（蒼）/ p4（陽）/ p5（緋）/ athleteworks-slide |
 | 画像・販促 | flyer-prompt-maker / tshirt-mockup |
 
+## チーム版（skills-team/）
+
+個人版との違い：
+- **artec-url-proposal**：名乗り・署名を `{氏名}` などの差し込みにした。最初に担当者情報を一度だけ聞き、メモリにあれば聞き直さない。空欄は「【要記入】」で出す。
+- **tvoem-proposal**：「坂野さんの指示」を「担当者の指示」に置き換えた。始める前の確認を足した（Drive資材フォルダの権限があるか、Coworkで使っているか、担当者ごとの出力フォルダ）。
+
+チーム版もスキル名は個人版と同じ。同じアカウントに両方を入れないこと。
+組織で配るなら、組織管理者が「組織スキル」として `dist/team/*.zip` を登録するのが早い。
+
 ## 移植時の注意
 
 - **個人情報が入っている**：`artec-url-proposal`（署名の電話・メール）、`payment-reminder`（部署アドレス）。
-  移植先が自分以外のアカウントなら、署名部分を書き換えてから再zip（`./build-zips.sh`）。
+  この2本は個人版のまま。他人に渡すときは `dist/team/` のほうを使う。
 - **前提環境**：p3/p4/p5 は claude.ai 標準の pptx スキル（`/mnt/skills/public/pptx/...`）と
   `/mnt/user-data/outputs/` を前提にしている。Claude Code で使う場合は出力先の読み替えが要る。
 - **コネクタ依存**：Sansan・LINE WORKS 系はスキル単体では動かない。移植先でも同じコネクタ接続が必要。
