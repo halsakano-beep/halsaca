@@ -10,6 +10,8 @@ skills/        … スキル本体・個人版（各フォルダ = SKILL.md + �
 skills-team/   … チーム配布版（署名・名乗りを使う人ごとに切り替える）
 dist/*.zip     … claude.ai アップロード用・個人版（1スキル = 1zip）
 dist/team/*.zip … claude.ai アップロード用・チーム版
+dist/packs/*.zip … 移植パック（依存スキル込み＋導入手順 SETUP.md）
+packs/         … 移植パックの導入手順の原本
 dist/all-skills.zip … 全部入り（持ち運び用）
 install.sh     … Claude Code 用インストーラ
 build-zips.sh  … skills/ を編集したあと dist/ を作り直す
@@ -42,6 +44,13 @@ git clone <このリポジトリ> && cd claude-skills-export
 | 事務・検算 | receipt-expense-entry / kensan-agent |
 | スライド様式 | p3（蒼）/ p4（陽）/ p5（緋）/ athleteworks-slide |
 | 画像・販促 | flyer-prompt-maker / tshirt-mockup |
+
+## 移植パック（dist/packs/）
+
+依存するスキルをまとめて入れるための束。展開して `SETUP.md` の順に進める。
+
+- **artec-proposal-pack**：artec-url-proposal / artec-product-proposal / tvoem-proposal ＋ 依存の kensan-agent（すべてチーム版）。
+  標準の pptx・xlsx は移植先に最初からあるので入れていない（ON になっているかだけ確認）。
 
 ## チーム版（skills-team/）
 

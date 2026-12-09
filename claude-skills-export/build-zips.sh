@@ -8,5 +8,11 @@ for d in */; do n="${d%/}"; zip -qr "../dist/$n.zip" "$n" -x '*.DS_Store'; done
 cd ..
 mkdir -p dist/team && cd skills-team
 for d in */; do n="${d%/}"; zip -qr "../dist/team/$n.zip" "$n" -x '*.DS_Store'; done
-cd .. && zip -qr dist/all-skills.zip skills skills-team README.md install.sh
+cd ..
+# 移植パック：SETUP.md と、パックに含めるスキルの zip をまとめる
+PACK=artec-proposal-pack; P="dist/packs/$PACK"
+mkdir -p "$P/skills" && cp "packs/$PACK/SETUP.md" "$P/"
+for n in artec-url-proposal artec-product-proposal tvoem-proposal kensan-agent; do cp "dist/team/$n.zip" "$P/skills/"; done
+(cd dist/packs && zip -qr "$PACK.zip" "$PACK" && rm -rf "$PACK")
+zip -qr dist/all-skills.zip skills skills-team packs README.md install.sh
 ls dist
